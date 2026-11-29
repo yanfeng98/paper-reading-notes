@@ -36,6 +36,7 @@
 |[00221](https://mp.weixin.qq.com/s/zoS7GlReWPhfCjENGxXCdg)|[Super-agent 设计探索：迈向更自主的 Agent 系统](https://mp.weixin.qq.com/s/zoS7GlReWPhfCjENGxXCdg)|2026|DeepSeek Harness 团队|[笔记](./notes/blogs/deepseek-super-agent/note.md)|
 |[00222](https://mp.weixin.qq.com/s/zoS7GlReWPhfCjENGxXCdg)|[Super-agent 设计探索：迈向更自主的 Agent 系统](https://mp.weixin.qq.com/s/zoS7GlReWPhfCjENGxXCdg)|2026|DeepSeek Harness 团队|[笔记](./notes/blogs/deepseek-super-agent-original/note.md)|
 |[00228](https://arxiv.org/abs/2608.25512)|[A Programming Paradigm for Spatiotemporal Composability](https://arxiv.org/abs/2608.25512)|2026|DeepSeek-AI|[笔记](./notes/papers/2608.25512-v1-cordis/note.md)|
+|[00236](https://arxiv.org/abs/2405.04434)|[DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model](https://arxiv.org/abs/2405.04434)|2024|DeepSeek-AI|[笔记](./notes/papers/2405.04434-v5-deepseek-v2/note.md)|
 
 ### KimiTeam
 
