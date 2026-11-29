@@ -99,28 +99,48 @@ BrowseComp-Plus 第 109 步，模型定义了一个 `compact_turns` 函数，之
 | 符号 | 含义 | 维度 / 取值 |
 | --- | --- | --- |
 | $c_t$ | 第 $t$ 轮的 context | 已进入模型输入的 token 序列 |
-| $f^{\mathrm{CLM}}_{\theta}$ | CLM 的 context 更新函数，可由模型编辑文件实现任意改写 | — |
+| $t$ | 轮次下标；一轮 = 一次模型调用到下一次调用之间 | — |
+| $\oplus$ | 拼接：把新 token 接到旧 context 后面 | — |
+| $f^{\mathrm{CLM}}_{\theta}$ | CLM 的 context 更新函数，由模型读写 context 文件实现任意改写 | — |
 | $f^{\mathrm{LM}}_{\theta}$ | 标准 LM 的下一步生成 | 只产生新 token |
 | $s$ | 作为额外 in-context 指导的策略说明 / skill 文档 | 自然语言 |
+| $s^{*}$ | 文本进化搜索到的最优 skill | 自然语言 |
 | $x$ | 训练任务 / prompt | — |
 | $Y$ | 「超过 Y token 就压缩」指令里的阈值 | 16k / 24k / 32k |
-| $\tau(x;s)$ | 在指令 $s$ 下对任务 $x$ 跑出的轨迹 | — |
+| $\tau(x;s)$ | 在指导 $s$ 下对任务 $x$ 跑出的轨迹 | — |
 | $R(\cdot)$ | 轨迹级奖励 | 任务内协议固定 |
 | $\mathcal{D}$ | 训练任务分布 | — |
-| $P_t,G_t$ | 该轮 prompt token 数、生成 token 数（原文未在正文单独命名；按上下文理解为这两项） | 示意值 20,000 / 500 |
-| $R_t$ | 该轮可复用的前缀 token 数（原文未单列定义；按上下文理解为第一个 prefix mismatch 之前的长度） | 从 0 到 $P_t$ |
+| $T$ | 一条轨迹的轮数 | — |
+| $P_t,G_t$ | 第 $t$ 轮 prompt token 数、生成 token 数（附录 C 定义） | 示意值 20,000 / 500 |
+| $R_t$ | 该轮可复用的前缀 token 数：与更早轮 prompt 相同的最长 leading messages（附录 C 定义） | 从 0 到 $P_t$ |
+| $U_t$ | 该轮未命中前缀、需要 prefill 的 token 数 | $U_t=P_t-R_t$ |
 | $L,d,d_{\mathrm{ff}}$ | 层数、hidden、FFN 维度 | 64 / 5,120 / 17,408（Qwen3.6-27B） |
-| $C_{\mathrm{token}}$ | 每 token 的非注意力 FLOPs | $48.70\times10^{9}$ |
+| $L_{\mathrm{attn}},h_q,h_{kv},d_h$ | full-attention 层数、query / KV 头数、每头维度（原文 Eq (8)） | 16 / 24 / 4 / 256（Qwen3.6-27B） |
+| $C_{\mathrm{token}}$ | 每 token 的线性部分 FLOPs（MLP、attention 投影、DeltaNet 投影之和，与 context 长度无关） | $48.70\times10^{9}$ |
 | $C_{\mathrm{attn}}$ | 每个 query–key pair 的注意力 FLOPs | $3.93\times10^{5}$ |
 | $K$ | 一次编辑最多迁移的存活 span 数 | 正文取 6；敏感性扫 {1,2,3,6,12,64} |
-| $B,C$ | SCR 示意中的被编辑片段、其后的存活后缀（原文未定义；按上下文理解为编辑点与其后未变文本） | 示意记号 |
+| $B,B',C$ | SCR 示意中的被编辑片段、编辑后的新片段、其后的存活后缀（原文只按 $[ABC]$ 的上下文使用，未单独定义） | 示意记号 |
 | $c_i$ | 轨迹 $i$ 的 prefix-reuse FLOPs | — |
-| $\mathcal{G}_g^{+}$ | 组 $g$ 中成功的轨迹集合 | — |
-| $\bar{c}_g$ | 组 $g$ 中成功轨迹的平均成本 | — |
+| $\mathcal{G}_g,\mathcal{G}_g^{+}$ | GRPO 组 $g$ 的全部轨迹、其中的成功轨迹集合 | $\mathcal{G}_g^{+}\subseteq\mathcal{G}_g$ |
+| $\bar{c}_g$ | 组 $g$ 中成功轨迹的平均成本 | $\frac{1}{\lvert\mathcal{G}_g^{+}\rvert}\sum_{k\in\mathcal{G}_g^{+}}c_k$ |
 | $A_i^{\mathrm{eff}}$ | 成功轨迹内部的效率 advantage | $[-1,1]$ |
 | $A_i^{\mathrm{out}}$ | 轨迹级结果 advantage（标准 GRPO；原文未单列定义，按上下文理解为由结果奖励算出的组内 advantage） | — |
 | $A_i$ | 轨迹 $i$ 的最终 advantage | $A_i^{\mathrm{out}}+w_{\mathrm{eff}}A_i^{\mathrm{eff}}$ |
 | $w_{\mathrm{eff}}$ | 效率 advantage 的权重 | 0.25 |
+
+### 前置知识：读懂本节所需的背景
+
+以下八条都是方法节直接调用、但需要先讲清的概念；每条末尾标「本笔记补充（前置）」，只在能对应上的地方注明原文小节。其中 1–3、6 是外部背景，4、5、7、8 是本篇自己的设定与口径（标「原文 §x」处按原文复述，不当作前作贡献）。
+
+1. **harness 调度的上下文管理**：harness 是包在模型外面的执行循环，负责拼 prompt、跑工具、决定何时停。这条路线由 harness 按预设长度阈值触发压缩，或像 MEM1 一样每轮都把「保留的信息 + 新观察」重写成新 context。RL 可以让模型在压缩下少丢信息，但**何时压缩、按什么流程压缩**仍由 harness 写死。直觉：模型只在给定 context 里生成，更新规则是外生的。（本笔记补充（前置），原文 §2 / 附录 A。）
+2. **受限动作空间**：Self-Compact / AutoCompact 让模型决定压缩时机，Context-as-a-Tool 在预定义的 context 片段上暴露模型可触发的压缩，ACM 再加重载（offload）与取回（retrieval），Sculptor 允许对片段做摘要、隐藏、恢复、检索。共同点是动作**枚举在人写的接口里**：模型只能选「用哪个、什么时候用」，不能发明新动作。直觉：自主性提高，动作集仍是先验。（本笔记补充（前置），原文 §2 / 附录 A。）
+3. **RLM 的 read-only REPL**：Recursive Language Models 把长输入放进 REPL 变量，模型用代码按需读取、递归处理。它解决「读什么进来」，但 live context 对模型仍是**只读**的：读进来的内容只追加，历史继续增长。直觉：把输入外置，把历史留在原地。（本笔记补充（前置），原文 §2 / 附录 A。）
+4. **CLM 的「通用编辑语言」**：CLM 不枚举动作，而是把 context 镜像成一个文件，模型用 Bash 的读、写、替换、正则、循环去改它，$f^{\mathrm{CLM}}_{\theta}$ 因此是「模型能写出的任意字符串变换」，不是工具表里的一项。约束来自任务奖励、prefix cache 的代价和 context 预算，而不是接口白名单。直觉：动作空间从有限工具集变成通用编程语言。（本笔记补充（前置），原文 §4.1。）
+5. **读—写状态与 in-context skill**：$c_t$ 是可读写的**状态**（数据），$s$ 是描述「如何更新状态」的**过程性知识**（指令 / skill）；两者都在 context 里，但前者被编辑、后者指导编辑，所以同一份 $s$ 可以跨任务复用，也可以被文本进化改写。直觉：状态随任务变，策略可迁移。（本笔记补充（前置），原文 §4.2 / 附录 A。）
+6. **用 RL 学编辑策略的目标**：把「生成 + 编辑」看成策略 $\pi_\theta$ 产生的一条轨迹 $\tau$，目标是最大化结果奖励的期望，即 $\max_{\theta}\ \mathbb{E}_{x\sim\mathcal{D},\ \tau\sim\pi_{\theta}(\cdot\mid x)}[R(\tau)]$。由于编辑后的 context 不是可微的 token 追加，不能对整条轨迹直接做一次自回归似然；stepwise GRPO 把轨迹级 advantage 广播到每个 segment 的 policy-gradient 上，而不对编辑本身求导。直觉：编辑只改变后续输入，学习信号走「结果 → 整条轨迹 → 各段」。原文没有把 RL 目标写成一行公式，上式是按 stepwise GRPO 的等价读法写的。（本笔记补充（前置），原文 §4.2 / 附录 A。）
+
+7. **harness-to-CLM distillation**：原文 §6 把它列为未来方向——harness 的操作大多可写成 context 变换，因此可以先翻译成 CLM 的编辑动作，再用 RL 内化进权重；作者把 harness 比作可外部开发、后被模型吸收的「程序性记忆 / 任务技能」。直觉：两条路线不是替代，而是「先在 harness 里搜，再蒸进模型」。（本笔记补充（前置），原文 §6。）
+8. **成本口径不可互换**：本篇同时用三种成本——prefix-reuse FLOPs（BCP / TB / EdgeBench，按附录 C 的模型结构估算）、累计 API 花费 USD（Software World）、active hours（Figure 6b 横轴）。它们分别度量服务器算力、付给 API 的钱、墙钟活跃时间，既不能互相换算，也不能跨实验比较；原文只在同一实验内部做同口径对照。（本笔记补充（前置），原文 §5.1 / 附录 E。）
 
 ### 1. 诊断集 ContextBench：把 context 管理与推理拆开
 
@@ -145,27 +165,40 @@ ContextBench 的四个任务都不需要搜索或推理，只考「记住 / 原�
 
 ### 3. 形式化：输出不再是 context 的唯一来源
 
-**原文的 context 更新式（同时给出标准 LM 作对照）**
+**原文 Eq (1)(2)：context 更新式（同时给出标准 LM 作对照）**
 
 ```math
-c_{t+1} = f^{\mathrm{CLM}}_{\theta}(c_t),
+c_{t+1} = c_t \oplus f^{\mathrm{LM}}_{\theta}(c_t),
 \qquad
-c_{t+1} = c_t \oplus f^{\mathrm{LM}}_{\theta}(c_t)
+c_{t+1} = f^{\mathrm{CLM}}_{\theta}(c_t)
 ```
 
-**逐项读法**：$f^{\mathrm{CLM}}_{\theta}$ 是模型可控制的任意函数，作用对象是整段 $c_t$，不必是「在末尾接一段新 token」；$f^{\mathrm{LM}}_{\theta}$ 只产生新 token，$\oplus$ 表示把它们接到旧 context 后面。因此标准 LM 是 CLM 的一个特例（只允许追加），而「harness 提供一组 context 工具」也是 CLM 的子集——区别在于这些函数不必由 harness 预定义，模型可以自己规划、甚至显式定义可复用函数。
+**逐项读法**（第一行对应原文 Eq (1)，第二行 Eq (2)）：$f^{\mathrm{LM}}_{\theta}$ 只产生新 token，$\oplus$ 表示把它们接到旧 context 后面；$f^{\mathrm{CLM}}_{\theta}$ 则是模型可控制的任意函数，作用对象是整段 $c_t$，不必是「在末尾接一段新 token」。因此标准 LM 是 CLM 的一个特例（只允许追加），而「harness 提供一组 context 工具」也是 CLM 的子集——区别在于这些函数不必由 harness 预定义，模型可以自己规划、甚至显式定义可复用函数。
+
+需要区分下放的是什么权：这里是**策略权**（何时改、改成什么）交给模型，不是实现权——文件镜像、同步与缓存仍由 harness 和 serving 提供。所以 $f^{\mathrm{CLM}}_{\theta}$ 的可达集合仍受模型自身规划能力限制（同一套写权限在小模型上触发得更少，见「主要结果」），并不是把约束也一起取消了。
 
 ### 4. 成本口径：prefix-reuse FLOPs
 
 context 中间被改写后，标准 prefix cache 只能复用第一个不匹配位置之前的部分，**后面的 token 即使文本没变也要重新 prefill**。所以作者按整条轨迹度量：
 
-**原文的效率指标定义**
+**原文 Eq (3)：效率指标定义**
 
 ```math
 \mathrm{FLOPs}_{\mathrm{prefix}\text{-}\mathrm{reuse}} = \mathrm{FLOPs}_{\mathrm{prefill}}(\text{unmatched context suffix}) + \mathrm{FLOPs}_{\mathrm{decode}}(\text{generated tokens})
 ```
 
-**逐项读法**：第一项只算「从第一个 prefix mismatch 起的 suffix prefill」，第二项算新生成 token 的 decode；不是把每轮 context 长度简单累加。附录 C 按模型结构展开这个式子，并区分 full-attention 与 Gated DeltaNet 层：线性层每 token 成本与 context 长度无关，只有 full-attention 层有随长度增长的注意力项。代入 Qwen3.6-27B 得 $C_{\mathrm{token}}=48.70\times10^{9}$ FLOPs/token（MLP 34.23、full-attention 投影 3.36、DeltaNet 投影 11.12，单位均为 $10^{9}$）与 $C_{\mathrm{attn}}=3.93\times10^{5}$ FLOPs/query–key pair。一个示意性单轮（$P_t=20{,}000$、$G_t=500$）：
+**逐项读法**：第一项只算「从第一个 prefix mismatch 起的 suffix prefill」，第二项算新生成 token 的 decode；不是把每轮 context 长度简单累加。
+
+附录 C 进一步按模型结构把这笔账算到每一轮（原文 Eq (7)–(9)）：线性部分每 token 为 $C_{\mathrm{token}}$，与 context 长度无关；注意力部分每个 query–key pair 为 $C_{\mathrm{attn}}=4L_{\mathrm{attn}}h_qd_h$（原文 Eq (8)，只有 full-attention 层随 context 长度增长），于是
+
+```math
+F_t = C_{\mathrm{token}}\,(U_t + G_t) + C_{\mathrm{attn}}\left[\frac{1}{2}\left(P_t^2 - R_t^2\right) + G_tP_t + \frac{1}{2}G_t^2\right],
+\qquad U_t = P_t - R_t
+```
+
+**逐项读法**：$U_t+G_t$ 是该轮真正要算的 token（未命中前缀 + 新生成），乘线性成本；方括号第一项是 prefill 的注意力——没有缓存时全部 $P_t$ 个 token 要做约 $P_t^2/2$ 对因果注意力，复用前缀后只剩新增 $U_t$ 个 token 各自的因果注意力，合计约 $(P_t^2-R_t^2)/2$ 对（忽略低阶边界项，等价于省掉前缀内部的 $R_t^2/2$ 对）；后两项是 decode：每个新 token 对全长 $P_t$ 的注意力 $G_tP_t$，以及新 token 彼此之间的 $\frac12G_t^2$。$R_t$ 越小，$P_t^2-R_t^2$ 越大，这就是「编辑越靠前越贵」的来源；整条轨迹的成本是 $\sum_{t=1}^{T}F_t$。
+
+代入 Qwen3.6-27B 的结构（$L=64$、$d=5{,}120$、$d_{\mathrm{ff}}=17{,}408$；16 层 full attention 的 $h_q=24$、$h_{kv}=4$、$d_h=256$；另有 48 层 Gated DeltaNet）得 $C_{\mathrm{token}}=48.70\times10^{9}$ FLOPs/token（MLP 34.23、full-attention 投影 3.36、DeltaNet 投影 11.12，单位均为 $10^{9}$）与 $C_{\mathrm{attn}}=3.93\times10^{5}$ FLOPs/query–key pair。一个示意性单轮（$P_t=20{,}000$、$G_t=500$）：
 
 | 可复用前缀 $R_t$ | 该轮 FLOPs | 相对 append-only |
 | --- | --- | --- |
@@ -189,22 +222,24 @@ SCR 的思路是：编辑把 $B$ 换成 `B'` 后，后缀 $C$ 的文本没变，
 - 每个迁移的 span 复用其 cached keys/values，**把 key 的 RoPE 旋转位置重新对齐到新位置**，再拼到 `B'` 之后；只 prefill `B'` 与新追加 token。
 - 迁移条目放在 **session 私有 cache slot**，不写共享 radix tree；分配不到 slot 时回退到标准 re-prefill。
 - 复用状态是在编辑前的前缀下算出的，所以 SCR 是**近似**；$K$ 限制一次编辑引入的近似量，$K=6$ 是在 64 道 BCP 题上扫 $K\in\{1,2,3,6,12,64\}$ 后的保守选择（增益在 $K=6$ 基本饱和）。
-- **混合架构**：Qwen3.6-27B 的 64 层里 48 层是线性注意力，只有固定大小的 recurrent state，没有 token 级缓存；SCR 在编辑前对 recurrent state 做快照并从快照继续，插入的 `B'` 在这些层里不被重算，只通过 16 层 full attention 影响后续输入。
+- **混合架构**：Qwen3.6-27B 的 64 层里 48 层是线性注意力（Gated DeltaNet），只维护固定大小的 recurrent state、没有 token 级缓存；SCR 在编辑前对这份 state 做快照并从快照继续，于是新插入的 `B'` 在这 48 层里不被重算，只在 16 层 full attention 里重算，再通过这些层的输入影响后续线性注意力层。
 - **推理 token 剥离**：Qwen3.6 的 chat template 与无状态 Chat Completions 会在下一轮剥掉历史 reasoning token，标准 serving 因此要重算后续所有保留文本；SCR 把「剥离」也当成一次编辑来复用缓存。
+
+**与主结果的 59.4% 不是同一组数**：原文 §5.3 的 SCR 对照里标准 SGLang 与 SCR 都报 60.2%，而 §5.1 的主结果是 59.4%；原文没有解释这 0.8 分差异的来源（serving 设置、预算或随机性），引用时不要把两者合并或互相替换。本笔记补充：两处口径不同，分开写。
 
 ### 6. 把 context 策略变成可学的东西
 
-**指令**：把一段策略说明 $s$ 作为额外 in-context 指导，转移变成 $c_{t+1}=f^{\mathrm{CLM}}_{\theta}(c_t;s)$。三句指令分别诱导出可测量的行为变化（Claude 4.6 Sonnet、BCP、无预算提醒）：说「超过 Y token 就压到约 4K」，首次压缩的 context 中位数从「未触发」变成 16.0k/23.6k/30.9k（Y=16k/24k/32k）；说「只在子问题边界压缩」，边界当轮压缩率 0.34→0.77、边界后 2 轮内 0.40→0.88；说「压缩前先备份」，编辑前有完整备份的比例 0.00→0.68。策略可以被「说」出来，不必改 harness 或权重。
+**指令**：把一段策略说明 $s$ 作为额外 in-context 指导，转移变成 $c_{t+1}=f^{\mathrm{CLM}}_{\theta}(c_t;s)$（原文 Eq (4)）。三句指令分别诱导出可测量的行为变化（Claude 4.6 Sonnet、BCP、无预算提醒）：说「超过 Y token 就压到约 4K」，首次压缩的 context 中位数从「未触发」变成 16.0k/23.6k/30.9k（Y=16k/24k/32k）；说「只在子问题边界压缩」，边界当轮压缩率 0.34→0.77、边界后 2 轮内 0.40→0.88；说「压缩前先备份」，编辑前有完整备份的比例 0.00→0.68。策略可以被「说」出来，不必改 harness 或权重。
 
-**文本进化**：目标是找到一份 skill 文档 $s^{*}$，使训练分布上的期望回报最大：
+**文本进化**：目标是找到一份 skill 文档 $s^{*}$，使训练分布上的期望回报最大（原文 Eq (5)）：
 
 ```math
 s^{*} = \arg\max_{s} \mathbb{E}_{x\sim\mathcal{D}}\left[R\!\left(\tau(x;s)\right)\right]
 ```
 
-**逐项读法**：$x$ 是训练任务，$\tau(x;s)$ 是在指令 $s$ 下跑出的完整轨迹，$R$ 是轨迹级奖励；优化时模型与其他部分固定，只改 $s$。实现是 prompt-evolution 循环：在训练 split 上 rollout → proposer 根据轨迹提出候选 skill → 在 dev split 上评估并选出下一轮 skill → 冻结后在 test split 评一次。proposer 可以是更强的外部模型（assisted evolution，Qwen3.6-27B 作 agent、Claude Fable 5.1 作 proposer），也可以是 agent 自己（self-evolution）。在 ContextBench 上，assisted evolution 把 dev 准确率从 Needle 97.6→100.0、Sudoku 45.3→65.8、KV 22.3→83.8、Log Triage 0.0→100.0。
+**逐项读法**：$x$ 是训练任务，$\tau(x;s)$ 是在指令 $s$ 下跑出的完整轨迹，$R$ 是轨迹级奖励；优化时模型与其他部分固定，只改 $s$。实现是 prompt-evolution 循环：在训练 split 上 rollout → proposer 根据轨迹提出候选 skill → 在 dev split 上评估并选出下一轮 skill → 冻结后在 test split 评一次。proposer 可以是更强的外部模型（assisted evolution，Qwen3.6-27B 作 agent、Claude Fable 5.1 作 proposer），也可以是 agent 自己（self-evolution，实现里用 Opus 5 同时作 agent 与 proposer）。在 ContextBench 上，assisted evolution 把 dev 准确率从 Needle 97.6→100.0、Sudoku 45.3→65.8、KV 22.3→83.8、Log Triage 0.0→100.0。
 
-**在线 RL**：由于 context 编辑会改变后续输入，不能把整条轨迹当成一次普通自回归样本。作者用 **stepwise GRPO**：对每个 prompt 采样一组完整轨迹，用轨迹级结果奖励算标准 GRPO advantage，再把它分配给轨迹里的每个 segment，使每次模型调用都用整条轨迹的结果来训练。
+**在线 RL**：由于 context 编辑会改变后续输入，不能把整条轨迹当成一次普通自回归样本——后面那些 token 的输入已经不是它们被生成时的那个 context。作者用 **stepwise GRPO**：对每个 prompt 采样一组完整轨迹，用轨迹级结果奖励算标准 GRPO advantage，再把它分配给轨迹里的每个 segment（相邻两次模型调用之间生成的一段 token），使每次模型调用都用整条轨迹的结果来训练；梯度只走各段的生成 token，不对 context 编辑本身求导（附录 A）。
 
 只有结果奖励不够：成功轨迹里可能有低效编辑，失败轨迹里也可能有有用的编辑；直接奖励「编辑次数」或「删掉的 context 量」又会被 reward hacking。于是加一个 **success-gated efficiency advantage**，只在同一组的成功轨迹内部按 prefix-reuse FLOPs 重新排序（原文 Eq (6)）：
 
@@ -225,9 +260,15 @@ A_i^{\mathrm{eff}} =
 | 维度 | harness 阈值压缩 / Self-Compact / ACM | RLM | CLM |
 | --- | --- | --- | --- |
 | 触发 | harness 定时或模型在预置动作里选 | 模型按需读取 | 模型随时可编辑 |
-| 动作空间 | 人定义的压缩 / offload / retrieval | 读 REPL 变量 | 任意文件编辑 |
+| 动作空间 | 人定义的压缩 / offload / retrieval | 读 REPL 变量 | 任意文件编辑（通用 Bash） |
 | 旧内容 | 被摘要整体替换 | 只追加 | 可删除、改写、搬移 |
 | 代价 | 摘要丢信息 | 不进 live context | 编辑触发的 re-prefill |
+
+CLM 与 RLM 是互补而非替代：RLM 把长输入留在 context 外按需取用（对 live context 只读），CLM 管理已经进入 context 的内容与解题过程中增长的历史（读写），两者可以叠加（原文 §2、附录 A）。CLM 与 harness 优化路线也是接口关系：harness 定义可复用的更新过程，CLM 把这份过程写成 skill 或学进权重（原文 §6 的 harness-to-CLM distillation）。
+
+### 延伸阅读
+
+- 另一条路线「自动优化 harness」的两篇笔记：[HarnessX](../2606.14249-v3-harnessx/note.md)、[Self-Harness](../2606.09498-v3-self-harness/note.md)；本篇不依赖它们，只作对照。
 
 ---
 
@@ -252,7 +293,7 @@ A_i^{\mathrm{eff}} =
 - **24 小时六仓库 swarm**：六个 agent 各负责一个仓库并行优化 24 小时以上，评估四个未见过的下游包的 17 个 CPU benchmark，指标是 executed instructions 的几何平均加速比（坏掉的 benchmark 记 1.0），成本是累计 API 花费。Summary swarm 1.026×、CLM swarm 1.044×；摘要写的「65% greater improvement」指改进量之比（按图内标签复算约 69%），不是加速比之比。
 - **策略可以继续学**：BCP 留出集上，RL 把 CLM 从 28.8% 提到 42.5%（每问 1.52→1.34 PFLOPs），summary harness 从 34.7% 提到 42.1%（4.01→2.19）——训练前 CLM 低约 6 个百分点，训练后追平且便宜 38.8% FLOPs。SCR 则在 BCP 上保持准确率 60.2% 不变，把每问 10.98 降到 7.14 PFLOPs（−35.0%）。
 
-合起来读：收益最大的是**长程、需要反复整理大量中间结果**的任务（BCP、24 小时 EdgeBench）；在「需要开全新方向」或预算放宽到能容纳原始历史（128K EdgeBench）时，优势会收窄甚至反转。一个与机制相容的解释是：CLM 的价值在于整理已经进入 context 的内容，预算足够大时这种整理的必要性下降；论文没有做这一项的对照实验。
+合起来读：收益最大的是**长程、需要反复整理大量中间结果**的任务（BCP、24 小时 EdgeBench）；在「需要开全新方向」或预算放宽到能容纳原始历史（128K EdgeBench）时，优势会收窄甚至反转。一个与机制相容的解释是：CLM 的价值在于整理已经进入 context 的内容，预算足够大时这种整理的必要性下降；论文没有报告能单独检验这一解释的实验。
 
 四组实验用的模型也不同（Qwen3.6-27B / Qwen3.5-9B / Claude 4.6 Sonnet / GPT-5.6-Sol），这也是不能跨组比较绝对分数的原因。
 

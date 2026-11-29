@@ -184,7 +184,7 @@ Gemini 3.5 Flash/OpenCode，完整版用并行递归 k=5。完整 harness 在三
 
 （本节为本笔记补充，只做定位，不展开综述。）
 
-- **同组并行工作 RRSI（00212，arXiv:2609.24972）**：据 00212 笔记，其作者中 Yanfei Chen、Zhongying CuiZhu、Yifei Ming、Han Yu、Rujun Han、Chen-Yu Lee、Tomas Pfister 与本文重合（**作者重合是本笔记按两篇署名比对得出的，不是原文声明**）。RRSI 关心的是"反复在有限 evolve 集上改 harness 会过拟合"，用四项正则约束搜索轨迹；Harness² 换了个角度——不加正则，而是**把库和经验本身当成跨任务的约束与先验**。注意：Harness² 全文**没有引用 RRSI**（检索 `RRSI`/`Regularized` 均为 0 次）。
+- **同组并行工作 RRSI（00212，arXiv:2609.24972）**：据 00212 笔记，其作者中 Yanfei Chen、Zhongying CuiZhu、Yifei Ming、Han Yu、Rujun Han、Chen-Yu Lee、Tomas Pfister 与本文重合（**作者重合是本笔记按两篇署名比对得出的，不是原文声明**）。RRSI 关心的是「反复在有限 evolve 集上改 harness 会过拟合」，用一组离散正则（退火编辑预算、泄漏筛查、噪声地板、成本准入、结构剪枝等）约束搜索轨迹；Harness² 换了个角度——不加正则，而是**把库和经验本身当成跨任务的约束与先验**。注意：Harness² 全文**没有引用 RRSI**（检索 `RRSI`/`Regularized` 均为 0 次）。
 - **HarnessX（00199，arXiv:2606.14249）**：被 Harness² 引用，并在 Table 4（p19）里被归为 **Offline / Harness + Weights / 有 improver update**。HarnessX 的"可组合、可演化 harness foundry"与本文的"两级递归 + 8 组件文件树"共享同一套"harness 是可执行文件树"的世界观；差别在于 HarnessX 的演化仍在基准验证器下进行，Harness² 则**改进期不接验证器、按单遍任务流推进**（评测仍用 benchmark 自带的 verifier）。
 - **HarnessDev（00189）**：同样问"模型能否自造并演化 harness"，但它的评测对象是"造 harness 这个系统"，且据 00189 笔记，它明确报告演化在留出任务上迁移有限（本条是本笔记按 00189 笔记的转述，未回该文原文复核）；Harness² 的 Figure 7 右（JobBench→WorkBuddy 迁移）与 Figure 11（留一法）可以看作对同一问题的另一种答法（**库迁移 + 离线复用分析**），但两者没有互相引用。
 - **HarnessPro（00218）**、**Prime Agent（00205）**、**Dream-RSI（00214）**：全文均未引用（检索词 0 命中），只在方法族上同属"冻结模型、改 harness"的一条线。
@@ -211,3 +211,55 @@ Gemini 3.5 Flash/OpenCode，完整版用并行递归 k=5。完整 harness 在三
 - 原「清单回写」整节与「机构判断」段。
 
 读者版 `note.md` 保留：精简来源表、核心结论、问题、核心想法（直觉/成立条件/与已有做法区别/一个走通的例子/代价）、方法（符号表、两级定义、数据流、8 组件表、四个公式的逐项读法、结构差异）、主要结果（6 条结论 + 1 张主表）、边界与局限、与其他工作的关系。
+
+## 2026-11-28 方法自足与公式复核
+
+**来源与版本**：`/tmp/opencode/pdfs/2610.14224-v1-harness2.pdf`，37 页，8,101,889 B，sha256 `440be1f694f3b0fdfb8e612e9b2288ff0d8ab38641cfd1064fd77052ba360282`，与首读、第一轮复核一致（v1，仍为唯一版本）。
+
+**核对范围（渲染/矢量文本，pymupdf 取全文）**：§2.1 p3–4、§2.2.1 p4–5、§2.2.2 p5–6、§2.3 p6–7、§3.1 p7、§4 p9–11、附录 A.1 p17–18、B p18–20、C p20、D.1–D.3 p21–22、E.2 p23–24（含 Figure 11）、E.6 p25–26、Table 4 p19、Table 5 p22。
+
+**逐条核对结果**
+
+- **Eq (1)–(4)**（p4、p6、p6、p7）：变量、上下标、$j$／$r$ 的取值域、`Compose_j` 的下标、$\mathcal{H}^{\star}_t$ 的星号位置、$\Phi$ 分号前后（`; \mathcal{R}_t`）均与原文一致，无需改公式本身。四处均补注「原文 Eq (n)」与页码。
+- **Eq (1) 的读法补正**：原文规定 $\xi$ 含 reference executions、candidate harnesses and probes、composition decisions、successor execution 四类；原笔记只写「候选、探测、合成决策」，已补「参考执行」与「后继执行本身」，并补执行记录定义 $e=(\tau,y)$（$\tau$ 轨迹、$y$ 交付物，§2.2.1）。
+- **Eq (3) 的历史递推**：原文 p6 明写初始历史含 $k$ 次参考执行、每步追加 $\xi^{(r)}$；原笔记未写 $\mathcal{E}^{(0)}$ 的组成，已补，并在符号表加 $\mathcal{E}^{(0)}$ 说明与 $\xi^{(r)}$、$\mathcal{H}'_j$ 两行。
+- **Eq (2)(3) 的前作归属**：并行递归沿用 RSA（Venkatraman et al., 2025）的聚合原则（对象换成可执行 harness 与执行证据），顺序递归是 iterative self-refinement（Madaan et al., 2023）在 harness 上的用法（p5–6）；原笔记未标，已补，避免把前作机制读成本篇发明。
+- **$k$ 的含义**：原文「$k$ candidates per scope and $k$ compositions in parallel, or $k$ chained steps in sequence」（p5）；符号表原写「参考执行数 / 候选对数 / 合成会话数」，已改为更准确的表述，并注明并行时也等于参考执行数。
+- **$\mathcal{P}$ 的含义**：原文为「the pool of candidate harnesses paired with their execution records」（p6），原笔记漏了「与执行记录配对」，已补。
+- **组件表路径**：Table 5（p22）里 C4 是 `tool_descriptions/tool_guidance.md`（原笔记只写 `tool_guidance.md`），C6 的脚本在 `skills/<n>/scripts/*`（原笔记写 `scripts/*`）；激活一列改为原文标签（skill tool / task tool / run via bash / inside the tool loop），已改。
+- **库的组织**：D.2（p21）——每个 benchmark 域一个库目录、任务域内顺序执行、条目 = 完整被采纳的树 + `EXPERIENCE.md`、索引列出全部条目、可执行组件「retained rather than summarised as prose」；p7 另有「证据不足时反思不加新经验条目」。这些原笔记只有半句，已在 §2.3 段补齐。
+- **「改进期是否真的不用 verifier」**：§2.1（无 ground-truth answers 或 labeled validation feedback）、A.1 的 Label 条（Harness² 用 behavioral contrasts，无即时或延迟的正确性标签；「Benchmark scores are reserved for evaluation」）、D.2 的 guard（含 grader verdict / rubric / score 的工作目录拒绝交出）三处一致；评测仍用各 benchmark 自带 verifier/judge。笔记按此口径写，未把「不使用 verifier」扩大成「没有评测」。
+- **Table 4 归类复核**：HarnessX 行 = Object「Harness + Weights」、Stage「Offline」、Label ✓、Streaming ✗、Scaling ✗、Improver Update ✓；Harness² 行 = Harness / Online / ✗ / ✓ / ✓ / ✓。原笔记「Offline / Harness + Weights / 有 improver update」无误。A.1 末句「a check records an update mechanism, not verified gains in improvement ability」说明该表只记机制有无；已在新增的前置第 3、7 条写明这一点，避免读成对 HarnessX 的效果贬低。
+- **留一法与库迁移的对照**：Figure 11（p24）是「把该任务自己的条目从已完成的库里删掉再重跑」，重跑可读到更晚任务条目、且重复执行本身可能贡献差值，原文自述为 offline reuse analysis，不估计在线增益（前置第 5 条按此写）。Figure 7 右（p10）的迁移对照是同配置、无跨库经验的单步结果 76.5/76.4/79.5（对应 77.1/76.9/82.4），已在 §2.3 Reuse 段注明「有对照」，未改动「主要结果」里的数字与结论。
+
+**新增内容**
+
+- `### 前置知识：读懂本节所需的背景`（7 条，约 22 行）：① harness 作为可执行文件树的定义；② 改进期无验证器 + 单遍任务流；③ 与离线基准演化的信息条件差异（含 Table 4 两栏只记机制）；④ 库的写入/检索/复用三步；⑤ 留一法在测什么、不在测什么；⑥ 权重冻结 vs 库演化；⑦ RRSI / HarnessX / HarnessDev / HarnessPro / Prime Agent 的一句话定位。除标注「原文」的小节归属外，均为本笔记补充的前置背景，不是作者主张。
+- `### 延伸阅读`（方法节末）：只放跨篇链接（RRSI 00212、HarnessX 00199、HarnessDev 00189、HarnessPro 00218、Prime Agent 00205），措辞为「需要时再看，不影响理解本节」，不作为理解前提。
+- 数据流框下补一句：该图画的是并行递归 $k>1$；$k=1$ 时只有 1 次参考执行、2 个候选、1 个合成会话并跳过终选（p5–6）。
+
+**未改动**：「核心结论」「问题」「核心想法」「主要结果」「边界与局限」「与其他工作的关系」的事实、数字与结论一律保留；阅读日期行未动。仍无法确认的点沿用上一节：WorkBuddy 容器超时是 3,600 还是 7,200 秒（p21 括注歧义）；顺序递归「单调」为原文表述（测量确认单调，仅 k=2–4 接近平台）。
+
+## 2026-11-28 独立审计（方法自足版）
+
+- **基准**：`/tmp/opencode/pdfs/2610.14224-v1-harness2.pdf`，37 页，8,101,889 B，sha256 `440be1f694f3b0fdfb8e612e9b2288ff0d8ab38641cfd1064fd77052ba360282`（与上节记录一致）。
+- **核对范围**：§2.1 p3–4、§2.2.1 p4–5、§2.2.2 p5–6、§2.3 p6–7、Eq (1)–(4)、§3.1 p7、附录 A.1 p17–18、D.2 p21、D.3/Table 5 p22、Table 1 p8、Table 2 p9、E.2 p23–24。
+- **确认**：Eq (1)–(4) 的输入输出、$j$/$r$ 取值范围、$\mathrm{Compose}_j$ 下标、$\mathcal H^\star_t$ 与 $\mathcal R_t$ 的位置逐项一致；「改进期不接 verifier」由 §2.1、A.1 的 Label 条（“Benchmark scores are reserved for evaluation.”）与 D.2 的 guard（含 grader verdict / rubric / score 的工作目录拒绝交出）三处支持；Table 1/2 的 12 个组合数字未改。
+- **修正**：
+  1. 「RRSI 用四项正则」与 RRSI 原文不符：RRSI 的机制是提议侧 3 项（退火预算、台账、结构化探索）+ 选择侧 4 项（泄漏筛查、噪声地板、成本准入、结构剪枝），共 A–G 七项；改为按名称列出的「一组离散正则」。`audit.md` 关系节同一处也改。
+  2. 「论文没有做实验检验」「原文没有做对照实验」改为「没有报告…」。
+- **仍无法确认**：WorkBuddy 容器超时是 3,600 还是 7,200 秒（p21 括注歧义）；顺序递归「单调」是原文表述（k=2–4 接近平台）。
+- **doc_lint**：通过（独立公式块 4、行内公式 135、0 问题）。
+
+## 2026-11-29 第三轮独立审计
+
+- **基准**：arXiv:2610.14224v1，37 页，sha256 `440be1f694f3b0fdfb8e612e9b2288ff0d8ab38641cfd1064fd77052ba360282`；本轮重抽 p3–p11（§2–§4）、p17（附录 A.1）、p21–p23（附录 D.2/D.3、E.2），不沿用前两轮结论。
+- **确认（页/式号）**：
+  - Eq (1) p4、Eq (2) p6、Eq (3) p6、Eq (4) p7 与笔记一致。
+  - 「改进期无验证器」有原文支撑：§2.1 p4 “without ground-truth answers or labeled validation feedback”；§A.1 p17 “Harness2 uses behavioral contrasts without immediate or delayed correctness labels. Benchmark scores are reserved for evaluation”；§D.2 p21 “A guard refuses to hand over any working directory that contains a grader verdict, rubric, or score”。笔记前置第 2 条与之一致。
+  - Table 1 p8、Table 2 p9 的 12 个单步组合、Table 3 p10（3.1/1.8、2.9/3.7、1.6/1.9）、Figure 7 p11（+0.9/+4.4/+5.1；+0.6/+0.5/+2.9）、§E.2 的 2–10% 均一致。
+- **修正**：
+  1. 结果第 4 条原写「不再按声明的 scope 读轨迹掉得最多」，但 WorkBuddy 上去掉库掉 3.1、去掉 scoping 掉 2.9；改为「在 JobBench 上掉得最多（3.7，超过该 benchmark 上去掉库的 1.8），WorkBuddy 上则是去掉库最多（3.1 对 2.9）」（Table 3，p10）。
+- **仍无法确认**：WorkBuddy 容器超时是 3,600 还是 7,200 秒（p21 括注歧义）；顺序递归单调性（k=2–4 接近平台）。同上轮。
+- **校验**：`doc_lint.py` 通过（独立公式块 4、行内公式 135、0 问题）。
+

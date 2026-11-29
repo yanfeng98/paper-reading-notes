@@ -128,6 +128,37 @@ harness 不是一次性调好的配置，而是**当前 policy 失败模式的�
 | $\rho_{i,u}(\theta)$ | 新旧 policy 在位置 $u$ 的 token 概率比 | — |
 | $\hat{A}_i$ | 第 $i$ 条轨迹的组内相对优势 | — |
 | $\varepsilon_{\mathrm{low}},\varepsilon_{\mathrm{high}}$ | 裁剪下界与上界 | 0.2 / 0.28 |
+| $c$ | （前置）HPO 的一个候选配置；本文中是一版 harness | — |
+| $\mathcal{C}$ | （前置）候选配置的搜索空间 | 本文为可运行的 harness 类与 prompt 模板 |
+| $\mathcal{V}$ | （前置）评估候选用的任务集 | 本文中对应搜索集 $S_t$ |
+| $J_H(\theta)$ | （前置）固定 harness $H$ 时参数为 $\theta$ 的 policy 的期望 resolve rate | 与 $J(H,P)$ 同量 |
+| $\pi_{H,\theta}(\cdot\mid x)$ | （前置）固定 $H$ 后由参数 $\theta$ 决定的轨迹分布 | 即 $\pi_{H,P}$ 的参数化写法 |
+
+### 前置知识：读懂本节所需的背景
+
+**① HPO 的基本循环。** 超参优化（HPO）先在搜索空间 $\mathcal{C}$ 里取候选 $c$，再用一组任务 $\mathcal{V}$ 上的平均结果打分，最后按分数选最好：
+
+```math
+c^{*}=\arg\max_{c\in\mathcal{C}}\ \frac{1}{|\mathcal{V}|}\sum_{x\in\mathcal{V}} y(x;c)
+```
+
+逐项读法：$c$ 是一套待评估配置，$\mathcal{V}$ 是评估集，$y(x;c)\in\{0,1\}$ 是配置 $c$ 在任务 $x$ 上的二值结果；$\arg\max$ 表示只取分数最高的一个。本文 H-step 就是这套循环的特例：$c$ 是一版 harness 代码，$\mathcal{V}=S_t$，policy 固定，$y$ 由 verifier 给出。注意这里的 HPO 指 hyperparameter optimization，与本篇框架名 Harness-Policy Optimization（同样缩写 HPO）同名不同义。*本笔记补充（前置）；原文没有使用 $c,\mathcal{C},\mathcal{V}$ 这组通用记号。*
+
+**② agent harness 与「搜索 harness 配置」在搜什么。** harness 是 policy 之外、决定 agent 如何与任务环境交互的软件层：它拼上下文/prompt、解析模型动作、在 sandbox 里执行命令、把 observation 回填、判断何时终止以及如何提交 patch。seed 的 mini-SWE-agent 就是一个 ReAct 循环：模型输出 bash 动作，环境返回 observation，如此交替直到提交命令。本文的 harness 不是几个数值超参，而是一个继承 seed agent 的 Python 类加 prompt 模板；因此「搜索 harness 配置」是在搜「在模型动作前后插入什么检查、反馈、拦截或 patch 处理」，候选必须真的能运行并在 sandbox 任务上触发。*本笔记补充（前置）；原文 §2.2、Appendix D（p18）有定义，以原文为准。*
+
+**③ 策略优化/RL 的基本目标与移动靶。** 把 policy 参数记作 $\theta$，固定 harness $H$，RL 最大化 verifier 的期望奖励：
+
+```math
+\max_{\theta}\ J_H(\theta)=\mathbb{E}_{x\sim\mathcal{D}}\ \mathbb{E}_{\tau\sim\pi_{H,\theta}(\cdot\mid x)}\left[y(x,\tau)\right]
+```
+
+逐项读法：$J_H(\theta)$ 与 Eq (1) 的 $J(H,P)$ 是同一个量，只是把 $P$ 显式写成参数 $\theta$；内层轨迹由当前 policy 在 $H$ 下采样，奖励 $y$ 是二值的。关键点是 $H$ 也在这个目标里，所以最优 harness 是 $\theta$ 的函数：P-step 一动 $\theta$，上一轮选出的 $H$ 就不再是同一个优化问题的解。Self-HPO 的 H-step 冻结 $\theta$、只有 P-step 的 RL 改 $\theta$，这是「harness 搜索 + policy 优化交替」，不是只让模型自己进化。*本笔记补充（前置）；Eq (2) 给出该目标的一种裁剪策略梯度估计。*
+
+**④ Self-Harness 的 self-proposer 与接受门。** Self-Harness（Zhang et al., 2026a）让冻结的 policy 自己提议 harness：候选从 held-in 任务的失败轨迹出发修改，再在 held-out 任务上验收，只有两侧都不降且至少一侧升高才接受，全程不改 policy。一句话差别：Self-Harness 是「固定 policy + 有留出的 harness 选择」，Self-HPO 是「policy 也被 RL 改 + 只在搜索集 $S_t$ 上贪心选、没有 held-out 门」。*本笔记补充（前置）；验收的具体打分口径见该文，本篇只把它当 baseline。*
+
+**⑤ AHE / RRSI / HarnessPro 的定位。** AHE 从执行证据做可归因的 harness 编辑且不改权重，RRSI 用正则约束固定 evolve set 上的搜索过拟合，HarnessPro 把 harness 搜索做成 pass rate 与每任务成本的双目标 Pareto 优化——三者都没有把 policy 的 RL 更新放进同一个交替循环。*本笔记补充（前置）；只作定位，细节以各自原文为准。*
+
+**⑥ 为什么用「换任务」而不是「约束搜索」应对过拟合。** 固定搜索集被反复用来选 harness 时，选择会拟合该集合上的抽样噪声；更根本的是 P-step 改了 policy 后，旧集合上的失败模式已不是当前短板，继续在旧集合上优化等于用旧靶子训练新模型。约束搜索（正则、门控、重复评估）只能压低旧集合上的选择方差，不能把评估分布搬到新 policy 的失败分布；换任务则用 $S_{t+1}=\operatorname{SelectHardTasks}(T_{\mathrm{RL}})$ 直接重画靶子。代价是 hard set 会混入本来无解的任务，且选择本身仍没有置信度。*本笔记补充（前置）；RRSI 走的是约束路线，Self-HPO 走换任务路线。*
 
 ### 一轮循环的数据流
 
@@ -138,7 +169,7 @@ for t = 0, 1, ...:
     H-step：冻结 P_t
         在 S_t 上评估 (H_t, P_t) → v_0, T_0, 经验池 E
         重复 K 次：propose 候选 H_t^k → 在同一个 S_t 上评估 → 并入 E
-        H_{t+1} ← S_t 上分数最高的候选
+        H_{t+1} ← 含当前 H_t 在内的最高分 harness
     P-step：冻结 H_{t+1}
         在 D 上跑 GRPO + BAR，P_t → P_{t+1}，留下 T_RL
     S_{t+1} ← SelectHardTasks(T_RL)   # 本轮任何 rollout 都没解出的任务
@@ -161,7 +192,7 @@ J(H,P)=\mathbb{E}_{x\sim\mathcal{D}}\,\mathbb{E}_{\tau\sim\pi_{H,P}(\cdot\mid x)
 
 ### Algorithm 1：H-step 与 P-step 的交替
 
-原文 Algorithm 1（p4）的核心是下面三段；本笔记按原文顺序转写，**并把 H-step 里 proposer 的输入写成「搜索中当前最好的 harness」**：
+原文 Algorithm 1（p4）的核心是 H-step、P-step 与换集/停止三块（下面按原文顺序转写为 6 步），**并把 H-step 里 proposer 的输入写成「搜索中当前最好的 harness」**：
 
 ```text
 1. H-step：冻结 P_t，在 S_t 上评估当前 (H_t, P_t) 得到 v_0 与轨迹 T_0；
@@ -203,7 +234,7 @@ J(H,P)=\mathbb{E}_{x\sim\mathcal{D}}\,\mathbb{E}_{\tau\sim\pi_{H,P}(\cdot\mid x)
 
 ### P-step：原文 Eq (2)
 
-P-step 从 $P_t$ 出发，在 $\mathcal{D}$ 上采 on-policy 轨迹，用 verifier 给二元奖励，优化器是 **GRPO + Balanced Adaptive Rollout（BAR）**（§2.3，p4；Appendix A，p16）。BAR 来自 Orchard（Peng et al., 2026）：一组 rollout 全成功或全失败时组内没有对比、GRPO 拿不到梯度，BAR 会**额外采样**，凑出一个成功比例在 0.25–0.75 之间的「奖励平衡组」。
+P-step 从 $P_t$ 出发，在 $\mathcal{D}$ 上采 on-policy 轨迹，用 verifier 给二元奖励，优化器是 **GRPO + Balanced Adaptive Rollout（BAR）**（§2.3，p4；Appendix A，p16）。GRPO 用同一任务一组 rollout 的相对奖励构造优势，不需要单独的 critic；$\hat A_i$ 就是该组内的相对优势。BAR 来自 Orchard（Peng et al., 2026）：一组 rollout 全成功或全失败时组内没有对比、GRPO 拿不到梯度，BAR 会**额外采样**，凑出一个成功比例在 0.25–0.75 之间的「奖励平衡组」。
 
 ```math
 \mathcal{L}_{P}(\theta)=-\mathbb{E}_{i}\left[\frac{1}{|\mathcal{A}(\tau_i)|}\sum_{u\in\mathcal{A}(\tau_i)}\min\left(\rho_{i,u}(\theta)\hat{A}_i,\ \operatorname{clip}\left(\rho_{i,u}(\theta),1-\varepsilon_{\mathrm{low}},1+\varepsilon_{\mathrm{high}}\right)\hat{A}_i\right)\right]

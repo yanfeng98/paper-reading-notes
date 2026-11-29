@@ -318,3 +318,78 @@ ProgramBench 上多智能体从 1 小时 13.59% 升到 8 小时峰值 30.04%（�
 - **Single-Pass mHC（§2.4.1）**：mHC 在相邻 block 间维持 $n$ 条残差流 $X_{l} \in R^{n\times d}$，更新式 $X_{l+1} = B_{l} X_{l} + C_{l} F_{l}(A_{l} X_{l})$（式 (2)）。理想实现是一次读写、激活访存 `(2n+2)d`；V4 的实现在实践中是**串行的多 kernel**（式 (3)(4)(5)，残差更新 / 系数预测 / 输入混合），合计 `(4n+4)d`；两趟实现可到 `(3n+2)d`，但仍要二次读 $X_{l}$，因为输入混合系数 $A_{l}$ 要等全部 hidden 维归约完才可用。**Single-Pass mHC 把输入混合系数错位一个 block**：$X_{l+1} = B_{l} X_{l} + C_{l} F_{l}(A_{l-1} X_{l})$（式 (6)），依赖消失，每个 tile 可边读边用 → 部署侧融合成 **Mega-mHC 单 kernel**，访存 `(2n+2)d` 达到理论下界，**激活访存相对原实现减半**（作者称性能退化可忽略；预训练仍用原多 kernel 实现，因为错位只改变各 block 用哪组混合系数）。
 - **Engram（§2.4.2）**：条件记忆模块（Cheng et al., 2026b/c），把「记忆」与「计算」解耦。本模型去掉其短因果卷积（收益不值复杂度），改用动量 + Sinkhorn 平衡更新 embedding；**196B 参数**平均分给两个模块，各模块用 N-gram 阶 {2,3,4}、8 个 hash head、每阶总 embedding 维 2048，每个 head 查约 16M 条目（表大小取不同素数），表与投影均 FP8；模块放在第 1、14 层（0-indexed）以平衡流水线各 stage 显存。推理时寻址确定，可从主机内存 RDMA 预取（第一模块的预取与第一个 Transformer block 的计算重叠）。
 - **DSpark（§2.4.3）**：投机解码模块（Cheng et al., 2026a）。drafter 为 3 层 Transformer、滑窗 128；一次前向并行给出 **5 个 draft 位置**的 base logits，另用轻量 Markov head 建模 draft token 间依赖、confidence head 预测逐位置条件接受率以估计前缀存活概率；调度器结合引擎吞吐曲线**动态选验证长度**，最大化系统级 token 吞吐。与 V3 的 MTP 不同：**预训练后单独训练（backbone 冻结）**，post-training 期间联合训练但**梯度不回传 backbone**，从而始终与演进中的策略对齐。
+
+## 2026-11-28 方法自足与公式复核
+
+- **核对对象**：`/tmp/opencode/pdfs/deepseek-v4.1-flash.pdf`，51 页，sha256 `ba68e2e40408125ae6d2f63a9a241b61c73910691c74ec1a2a7023c851eac08d`（与本仓库归档 `papers/00191-DeepSeek_V41.pdf` 的 `ba68e2e4…eac08d` 一致）。
+- **核对手段**：pymupdf 全文抽取 + 方法相关页（p4–14、p17–22、p29–30、p48–51）逐段比对；未依赖记忆，也未运行模型。
+
+### 本轮改动（读者版 `note.md`）
+
+1. **符号表补齐**：新增 $\hat X_l,Y_l$、$\mathcal{H}$、$W$、$s,i$、$\mathcal{W}(i)$、$n_{kv},d_h,p$、$\mathcal{B}$、$\pi_\theta$、$z_{b,j}$、$j$、$\Delta b$；修正 $b_{\min}$（原文定义为 $\min\mathcal{B}$）、$k_0$（最低档位处的系数）、$C_x$（$s_x\log(a_xL_{\mathrm{norm}})$）、$\lambda$ 的说明；删除杜撰的 $\overline{\Delta b}$。
+2. **新增「前置知识」7 条**（约 24 行、2 个公式块）：KV 字节账与 GQA/MLA/SWA 的分工；V4 CSA/HCA 双分支与异构 KV 布局；mHC 的式 (2) 与 $(2n+2)d$ 下界；FP4/FP8 与 MXFP4/NVFP4 的 scale 规则；CED 与 YoCo/PowerAttention；DSpark 的投机解码机制与「不训 MTP」的落地；有界重放与精确重算的差别。
+3. **CED 节**：补「原文 Eq (1)」标注；把「从更靠后的 $L/2$ 层取」这一未经原文支持的 YoCo 对比改为原文措辞「提升整体 KV 容量与 KV 生成的计算深度」，并说明 CED 的实际差异是逐层投影矩阵；把「YoCo 的 prefill 只跑下半」改为原文支持的「省掉上半层的 KV 生成」；$Z_l$ 的用途按原文只写「压缩权重」并注明原文未展开；decoder SWA 回放补「只供解码、不进 prefix 缓存」；另补 encoder 侧有界重放的三步逻辑（回放前缀最后 $n_{\mathrm{win}}$ 个 token、回放段只重建 SWA KV 并复用 global KV、后缀同时产两种 KV）。
+4. **CSA2 节**：把「两点简化」改为三处改动（去重叠、去绝对位置嵌入、indexer K 改投影）；补 CSA 的 $2\,m$ 源区间/重叠 $m$ 口径（$m$ 的净压缩率仍为 $\tfrac{1}{m}$）；Full 行补 main KV/indexer K 的计算；明确 Reuse 的索引必须来自「对同一份 main KV」的打分；补 decoder 唯一 Full 层由 $H_{L/2}$ 投影。
+5. **分层索引**：补块分数定义（块内 indexer 分数最大值）与「最多 2,048 块」，并注明只用于 decoder。
+6. **FP4 节**：补「indexer 走 MXFP4、主 KV 只存不乘所以可选 E2M1+E4M3/16」的对照。
+7. **mHC 节**：新增 Eq (2) 与 Eq (6) 的完整两行形式（含 $A_l,B_l,C_l=\mathcal{H}(X_l)$ 与维度）；补 Eq (3)–(5) 的编号；修正 Mega-mHC 的访存口径——该 kernel 对原序 mHC 是 $(3n+2)d$，只有 Single-Pass 才是 $(2n+2)d$ 下界。
+8. **推理强度节**：补 Eq (8) 的采样式；补「原文 Eq (9)(10)」；把 $\tau=\lambda\overline{\Delta b}$ 改为原文的 $\tau=\lambda\Delta b$；补 $C_x$ 定义、训练档位有限/部署可插值、推导假设惩罚上限未触发。
+9. **结构差异表**：mHC 行改为「Single-Pass + Mega-mHC；$(2n+2)d$（同一 kernel 对原序为 $(3n+2)d$）」；SWA 持久化行区分 encoder（DRAM 池）与 decoder（不缓存、有界重放现算）；压缩条目行限定为「CSA」。
+10. **新增「延伸阅读」**：V4、mHC、DSpark 三篇笔记，标注为「非理解前提」。
+
+### 公式/页码核对清单
+
+| 内容 | 原文位置 | 结论 |
+| --- | --- | --- |
+| CED：$C_l=H_{L/2}W_l^{KV}$、$Z_l=H_{L/2}W_l^{Z}$ | Eq (1)，p9 | 一致；补了「逐项读法」与 $l>L/2$ 条件 |
+| mHC：$X_{l+1}=B_lX_l+C_lF_l(A_lX_l)$、$(A_l,B_l,C_l)=\mathcal{H}(X_l)$ | Eq (2)，p12 | 一致；补维度 $A_l\in\mathbb{R}^{1\times n}$、$C_l\in\mathbb{R}^{n\times1}$、$B_l\in\mathbb{R}^{n\times n}$ |
+| 三 kernel 与 $(4n+4)d$、两趟 $(3n+2)d$ | Eq (3)–(5)，p12 | 一致；补编号 |
+| Single-Pass：$A_l\to A_{l-1}$ | Eq (6)，p13 | 一致；补第二行系数预测 |
+| Mega-mHC：原序 $(3n+2)d$ / Single-Pass $(2n+2)d$ | p13 | 笔记原先把两者混为 $(2n+2)d$，已改 |
+| 采样式 $z_{b,j}\sim\pi_\theta(\cdot\mid x,b)$ | Eq (8)，p29 | 与原文一致 |
+| 长度惩罚与 $k(b)$、$\tau=\lambda\Delta b$ | Eq (9)(10)，p29 | 公式一致；原文明确 $\Delta b$ 是平均档位间隔，笔记原写 $\overline{\Delta b}$ 并称「未定义」，已改 |
+| $\ell^*$ 的仿射形式与 $C_x$ | Eq (13)–(17)，p49–50 | 一致；补 $C_x=s_x\log(a_xL_{\mathrm{norm}})$ |
+| 有界重放截断 $[\max(s,i-W+1),i]$ | §3.2.2，p20 | 一致；$W=n_{\mathrm{win}}$ |
+| 精确重算的 $L\times n_{\mathrm{win}}$ | §3.2.1 p19、§3.2.2 p20 | 原文指「$n_{\mathrm{win}}$ 个 token 过 $L$ 层」的 token-层计算；正文原写法易读成「$L\times n_{\mathrm{win}}$ 个不同 token」，已在方法节与「问题/核心想法」各改一处 |
+| CSA 的 $2\,m$/重叠、去重叠与去 APE | §2.3，p10 | 一致；「去重叠后每条目覆盖 $m$ 个」为按定义推得，已在正文标注 |
+| 分层索引 2,048×8=16,384 | §2.3.2，p12 | 一致；「最多」按原文 a maximum of |
+| FP4：E2M1 + E4M3/16、448×6=2688、√512≈22.6、实测约 10 | §2.4.4，p14 | 一致 |
+| DSpark：3 层、窗口 128、5 draft、Markov/confidence、动态验证长度 | §2.4.3，p13–14 | 一致 |
+
+### 属于补充背景、非本篇原文的内容
+
+- KV 字节公式与 GQA/MLA/SWA 的分工、E2M1 可表示值集合、MXFP4（E8M0/32）与 NVFP4（E4M3/16 + global scale）的通用格式说明：教科书式背景，本篇只给结论。
+- V4 的 CSA $2\,m$ 源区间/重叠与异构 KV 布局（state cache / compressed entry / prefix cache）：来自前作 DeepSeek-V4，本篇 §1、§2.3 只有一句概括。
+- YoCo 的具体共享方式、PowerAttention 的论文标题与结论：本篇只给引用编号（Sun et al., 2024；Chen et al., 2025），细节按前作文献补。
+- 投机解码的通用流程（drafter 猜、target 并行验证、按接受率保留前缀）：通用背景。
+- 「token-层计算」这一口径说明：本笔记为避免把 $L\times n_{\mathrm{win}}$ 误读成不同 token 数而加的解释。
+
+### 仍无法确认的点
+
+- Eq (1) 中 $Z_l$ 在 CED 下的具体用法：原文只说它是「对应的压缩权重」，未说明 decoder 侧如何使用；笔记只按原文措辞保留。
+- CSA2 去重叠后「每个条目正好覆盖 $m$ 个原始条目」是按「removes this overlap」直接推得，原文未另给条目构造式。
+- 890 B/token 的逐项账仍是读者推算（见「工程实现与外部资料」），本轮未改动其口径。
+- 本篇把 V4 的主 KV 概括为「FP8 main KV cache」（§2.4.4、§3.2.1），正文按此口径写；前作 V4 笔记记为「RoPE 维 BF16 + 其余维 FP8」。两者不矛盾但粒度不同，跨篇引用时需注明口径。
+
+## 2026-11-28 独立公式与前置知识审计（复核对前一节）
+
+- **基准**：`/tmp/opencode/pdfs/deepseek-v4.1-flash.pdf`，51 页，sha256 `ba68e2e40408125a…`（与上节一致）。逐页读 p9（Eq 1）、p12（Eq 2–5）、p13（Eq 6）、p20（§3.2.2 的 $\mathcal W(i)$）、p29（Eq 8–10）、p49–50（Eq 13–17）。
+- **公式确认**：Eq (1) 的 $C_l=H_{L/2}W_l^{KV}$、$Z_l=H_{L/2}W_l^{Z}$、$l>L/2$；Eq (2) 的 $X_{l+1}=B_lX_l+C_lF_l(A_lX_l)$ 与 $A_l\in\mathbb R^{1\times n}/C_l\in\mathbb R^{n\times1}/B_l\in\mathbb R^{n\times n}$；Eq (3)–(5) 的三 kernel 与 $(4n+4)d$；Eq (6) 的 $A_{l-1}$；Eq (8) 的 $z_{b,j}\sim\pi_\theta(\cdot|x,b)$；Eq (9)–(10) 的 $r^{len}$、$k(b)=k_0e^{-(b-b_{\min})/\tau}$、$\tau=\lambda\Delta b$；Eq (13)–(17) 的 $\ell^*$ 仿射式与 $C_x=s_x\log(a_xL_{\text{norm}})$；$\mathcal W(i)=[\max(s,i-W+1),i]$ 均一致。
+- **重点确认**：CED = **Causal Encoder–Decoder**（因果编码器–解码器），不是 Cross-layer Expert；CSA2 是「两删一换」（去相邻条目源区间重叠、去压缩时的绝对位置嵌入；indexer K 改为由 main KV 投影）；主 KV 是 FP4（E2M1 + E4M3/16 通道），不是 V4 的 FP8。
+- **前置知识**：YoCo、PowerAttention、mHC（Xie et al., 2026）、DSpark、Engram、FP4 格式均标为前作/通用背景；CED 与 Single-Pass mHC 标为本篇贡献。
+- **修正**：本轮未改 note.md 的公式；890 B/token 的 288 B/68 B/2.5 条目复算与 3514 的 ~1/4、V1 的 1/437 均对得上。
+- **仍无法确认**：Eq (1) 中 $Z_l$ 在 CED 下的具体用法；「去重叠后每条目覆盖 $m$ 个」是按定义推得；890 的逐项账是读者推算。
+- **doc_lint**：`python3 -I skills/summarize-paper-methods/scripts/doc_lint.py notes/papers/deepseek-v4.1-flash/note.md` → 无问题（8 个公式块，215 个行内公式）。
+
+## 2026-11-29 第三轮独立审计
+
+- **基准**：`/tmp/opencode/pdfs/deepseek-v4.1-flash.pdf`，51 页，1,809,802 B，sha256 `ba68e2e40408125ae6d2f63a9a241b61c73910691c74ec1a2a7023c851eac08d`（与上一轮一致）。本轮重新抽取 §2.2–§2.5、§3.2、§4.2.1、§5.1.4 与 Eq (1)–(17) 的文本，逐条核对当前 `note.md`；Figure 2 用内嵌原图（3000×1595）重测。
+- **确认**：Eq (1) CED、Eq (2)–(6) mHC/Single-Pass、Eq (8)–(10) 采样式与长度惩罚、Eq (13)–(17) $\ell^*$ 仿射式逐符号一致；890 B/token 的 2.5×(288+68) 复算成立；CSA2 的三处改动、Top-512、2,048×8=16,384、FP4 E2M1+E4M3/16、SWA FP8、decoder 只有 1 个 KV 生产层均与原文一致。
+- **修正**：
+  1. **CED 的「20 种投影」过度表述**：note 原在「核心想法」「前置知识」「CED」三处写 decoder 每层各自从 $H_{L/2}$ 投影、20 层拿到 20 种投影。原文 §2.2 是 CED 的一般形式，但 §2.3.1 明确「与 CSA2 结合后，decoder 中只有 Full 层从 $H_{L/2}$ 计算全局 KV，Reindex/Reuse 不变」，§4.2.1 的配置也只有 1 个 decoder Full 层。已改为「CED 一般形式允许逐层投影；本篇实际只有 Full 层投影一次，其余 19 层复用」，并让数据流、核心想法、`vs YoCo` 三处与之一致。这同时消除了与 890 B/token（decoder 1 个 Full 层）的算术矛盾。
+  2. **Figure 2 的读数**：原写「约 21→27 GFLOPs（对照 V4-Flash 约 18→50）」。按内嵌原图的对数纵轴重测：纵轴 10/30/100/300/1000/3000 分别约在 y=1276.5/1049.5/799.5/571.5/322.5/94.5；横轴 4K/16K/64K/256K/1M 约在 x=505/1091/1677/2263/2848。V4.1-Flash 为 20.1→25.6，V4-Flash 为 16.6→60.1 GFLOPs。已改为「约 20→26（对照 V4-Flash 约 17→60；像素测量，约 ±2 GFLOPs）」。
+  3. **$L\times n_{\mathrm{win}}$ 的口径**：`vs V4 的 Zero SWA Caching` 一处仍写「$L\times n_{\mathrm{win}}$ 个 token」，与方法节/问题节的「token-层计算」不一致；已统一为「$L\times n_{\mathrm{win}}$ 个 token-层计算」。
+  4. **补 Eq (7) 的覆盖**：原方法节只覆盖 Eq (1)–(6)、(8)–(10)、(13)–(17)，Eq (7)（Engram/embedding/head 的 momentum + Sinkhorn 平衡更新）未出现。已在「其他写入架构的部分」补一条，说明 Eq (7)、Algorithm 1 与 $\gamma=0.18$，并注明不展开的原因是它不影响 KV 压缩主线。
+- **原文自身的表述张力（新增）**：§2.2 写 decoder（$l>L/2$）每层用 layer-dependent $W_l^{KV},W_l^Z$ 从 $H_{L/2}$ 投影；但 §2.3.1 与 §4.2.1 的实际配置只有 1 个 decoder Full 层做这次投影，其余 19 层 Reindex/Reuse。note 现按实际配置写，并把 §2.2 的逐层投影标为「CED 的一般形式」。
+- **未修/仍无法确认**：Eq (1) 中 $Z_l$ 在 CED 下的具体用法（原文未展开）；「去重叠后每条目覆盖 $m$ 个」是按定义推得；890 的逐项账是读者推算；Figure 2 的读数有约 ±2 GFLOPs 不确定度。
+- **覆盖度**：A（表/数字）复核 Table 1/3 与 Figure 2；B（机制）复核 Eq (1)–(10)、(13)–(17) 与 CSA2 三模式；C（引用）复核 Eq/§ 页码；D（措辞）复核 CED = Causal Encoder–Decoder、FP4 主 KV、Single-Pass 的 $(2n+2)d$；E（图）重测 Figure 2；F（读图）用内嵌原图与对数刻度；G（遗漏）补 Eq (7)；H（一致性）复核 CED/890/数据流；I（方法自足）复核前置知识七条与符号表。

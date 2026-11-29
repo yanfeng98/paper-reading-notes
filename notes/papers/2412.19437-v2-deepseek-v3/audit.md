@@ -250,3 +250,96 @@ Table 1 与 §1 的口径一致：预训练 2.664M 小时、上下文 0.119M、�
 - 原「局限与待确认问题」完整版（作者承认 + 读者判断）；
 - 原「与本仓库其他条目的关系」完整版；
 - 原「实验与证据」中的 Table 4/5 逐项数值、Table 3/6/7/8/9 的逐项读数、Figure 1/8/9/10 的逐图读数与评测口径细节（读者版只保留结论与一张主表）。
+
+## 2026-11-28 方法自足与公式复核
+
+**基准文件**：`/tmp/opencode/pdfs/2412.19437-v2-deepseek-v3.pdf`，53 页，1,887,366 B，sha256 `812a3fd645c80725354de9d831a6785503007a60681461407f64e97305fa9330`（与 2026-11-22 记录一致，仍是 arXiv v2）。公式核对方式：pymupdf 抽取 p7–p11、p15–p18、p22、p30 的文本层，逐式比对上下标、系数、求和范围与条件项；Table 2 在 p13 文本层核对。
+
+**逐式核对（原文页码 → 笔记位置）**
+
+| 原文 | 页 | 核对结论 |
+| --- | --- | --- |
+| Eq (1)–(5) MLA KV 路径 | p7–8 | 笔记原缺 Eq (5) 的 $\mathbf{v}_t^C=W^{UV}\mathbf{c}_t^{KV}$（只在正文提到），已并入公式块；补 $W^{KR}\in\mathbb{R}^{d_h^R\times d}$ 不分头、$W^{UK}/W^{UV}\in\mathbb{R}^{n_hd_h\times d_c}$ |
+| Eq (6)–(9) Query 路径 | p8 | 补维度差别：$W^{QR}$ 输出 $n_hd_h^R$（分头），$W^{KR}$ 输出 $d_h^R$（共享） |
+| Eq (10)–(11) | p8 | $\sqrt{d_h+d_h^R}$、$\sum_{j=1}^{t}$、$\mathbf{v}_{j,i}^C$ 均一致；补「两者都是 192 维」的读法 |
+| Eq (12)–(15) | p8–9 | 一致；明确 $g$ 对全部 $N_r$ 个 $g'$ 归一化、未选中为 0 |
+| Eq (16) 偏置路由 | p9 | 一致；补「Eq (14) 按 $s$ 排序、Eq (16) 按 $s+b$ 排序，但写入 $g'$ 的是 $s$」 |
+| Eq (17)–(20) 序列级平衡损失 | p9 | 原来只给 Eq (17) 与文字描述，且把 $P_i$ 写成「平均归一化 affinity」不够准确；已补全 $f_i$（含 $N_r/K_r$ 系数）、$s'_{i,t}$（分母为全部 $N_r$ 个 $s_{j,t}$）、$P_i$；并标明 Eq (18) 指示函数用原始 $s$ |
+| Eq (21) MTP 融合 | p11 | 一致；补 $M_k\in\mathbb{R}^{d\times2d}$ 与拼接顺序 |
+| Eq (22)–(23) MTP block 与输出头 | p11 | 新增；切片 $1{:}T-k$ 与 $P^k_{i+k+1}$ 的下标已核对 |
+| Eq (24) MTP 损失 | p11 | 新增；求和为 $i=2+k$ 到 $T+1$、分母固定 $T$（不是 $T-k$），原文如此 |
+| Eq (25) 总 MTP 损失 | p11 | 一致（$\lambda/D\sum_{k=1}^{D}$） |
+| Eq (26)–(28) GRPO | p30 | 一致；Eq (27) 单独成块，补「$x-\log x-1\ge0$、无偏」的推导（本笔记补充） |
+| Table 2 bubble | p13 | 公式一致；补 $P_P$ 记号映射与 $F/B/W/F\&B$ 定义、Parameter 2×、Activation $P_P+1$ |
+| FP8 累加 14 bit | p20–21（v2 改写段） | 补 v2 的具体措辞（32 个尾数积对齐后只留最高 14 位、写回寄存器也用 14 位） |
+| $\alpha=0.0001$ | p23（§4.2） | 笔记原把 $\alpha=10^{-4}$ 挂在 §2.1.2 下；已改为注明出自 §4.2，§2.1.2 只说 "extremely small value" |
+
+**新增「前置知识：读懂本节所需的背景」**（7 条 + 3 个公式块，均在笔记内标明来源）
+
+1. Transformer block / pre-norm 残差 + RMSNorm（本笔记补充（前置）；原文 §4.2 只补一句 latent 后加 RMSNorm、瓶颈处加 scaling factor，p22）。
+2. MoE 稀疏激活、辅助损失 $N\sum f_iP_i$、capacity 与 token dropping（本笔记补充（前置）；只引用原文「不丢 token」的声明 p10）。
+3. MLA 与 MHA/GQA/MQA 的 KV cache 账，$d_c$、$d_h$、$d_h^R$ 的角色，为何 $\mathbf{c}^{KV}$ 与 $\mathbf{k}^R$ 都要缓存（MLA 出自 DeepSeek-V2；1/57 是按 §4.2 维度做的本笔记算术）。
+4. RoPE 与 YaRN（本笔记补充（前置）；原文只给 §4.3 的超参）。
+5. GRPO 的组相对优势与 PPO-clip 的差别（GRPO 出自 DeepSeekMath；本笔记补充（前置））。
+6. E4M3/E5M2、per-tensor 与 per-tile/per-block scaling、Hopper 累加（本笔记补充（前置）；原文 §3.3 有完整机制，14 bit 细节见 p20–21）。
+7. PP/1F1B/EP/ZeRO-1 术语（本笔记补充（前置），只为读 Table 2 的 bubble 式）。
+
+**归属修正（前作 vs 本篇）**
+
+- §1 明确 MLA（DeepSeek-V2）与 DeepSeekMoE（Dai et al. 2024）不是本文提出；V3 相对 V2 的架构改动是 §2.1.2 无辅助损失均衡（Eq 16，策略来自 Wang et al. 2024a）与 §2.2 MTP（受 Gloeckle et al. 2024 启发），DualPipe/FP8 属于 §3 的训练系统贡献。
+- §3 标明 Eq (16) 的策略原文写作 "we pioneer ... (Wang et al., 2024a)"，即 arXiv:2408.15664 的前作，不是本文首次提出。
+- §4 标明 MTP 受 Gloeckle et al. (2024) 启发，V3 的差别是顺序预测 + 完整因果链 + 共享 embedding/输出头。
+
+**公式以外的小修**
+
+- 符号表补 $L,T,V$、$P^k_i$、$s'_{i,t}$、$P_P$，并给 $W^{KR}$ / $W^{QR}$ 的输出维度；$T$ 在 YaRN 行改为 $\sqrt{t}$（原文的缩放因子记号，避免与序列长度 $T$ 混用）。
+- MTP 一段「三个深度」改为「各深度」（$D=1$，原文只是通用式）。
+- FP8 一段补「§3.3.2 说所有 tensor 用 E4M3、§3.3.3 又对 attention 后 Linear 输入用 E5M6」的口径张力，并注明原文未给 E5M6 位宽。
+- 方法节末尾加「延伸阅读（可选，不是读懂本节的前提）」，把 V3.2/V4/Kimi K2 的链接降级为可选。
+
+**仍无法确认/未改的点**
+
+- E5M6 的位宽与数值范围：原文只给名称，未展开，笔记不补。
+- GRPO 的 $\epsilon$、$\beta$ 数值、self-rewarding 投票数：原文未给（沿用 2026-11-22 的判断）。
+- 训练用的 DP degree：原文只写 ZeRO-1 DP，DP=2 仍是本笔记按 2048 卡反推，未改。
+- MTP 的 85%–90% 接受率与 1.8× TPS：无测量协议，仍按原文陈述记录。
+- Table 2 的 bubble 公式含 $P_P/2$，只在 stage 数为偶数时取整数；原文在 p13 要求 PP 阶段与 micro-batch 能被 2 整除，但没有讨论不满足时的退化。笔记照录公式，不补条件。
+
+## 2026-11-28 独立复核（第二轮，公式与前置知识）
+
+**范围**：方法节符号表、前置知识 ①–⑦、Eq (1)–(28) 的全部 `math` 块，以及「主要结果/边界」的越界改动。逐式对 p7–p11、p22–p23、p30 文本层复核。
+
+**确认无误**：Eq (1)–(5)、Eq (6)–(11)、Eq (12)–(16)、Eq (17)–(20)、Eq (21)–(25)、Eq (26)–(28) 的变量、上下标、系数、求和范围与条件项均与原文一致；Table 2 的 1F1B/ZB1P/DualPipe bubble 式与 Parameter 2×、Activation $P_P+1$ 一致；$N_C=128$（4 WGMMA）、$K=4096$、YaRN $s=40/\alpha=1/\beta=32/\sqrt{t}=0.1\ln s+1$ 均一致。主要结果与边界数字本轮未被改动。
+
+**修正**：
+
+1. **页码**：$\alpha=1\times10^{-4}$ 的说明 "just to avoid extreme imbalance within any single sequence" 在 **p23**（§4.2 训练超参），不是 p22；note 与 audit 表均已改。
+2. **前置知识 ① 的残差归属**：原文 Eq (11) 只写 $\mathbf{u}_t=W^O[\mathbf{o}_{t,1};\dots]$，没有写出 $+\mathbf{h}_t$；Eq (12) 的 $\mathbf{h}'_t=\mathbf{u}_t+\mathrm{MoE}$ 才显式带残差。原文用 RMSNorm 不能「因此」推出 $\mathbf{u}_t$ 的残差形式。已改为「按标准 pre-norm block，$\mathbf{u}_t$ 应理解为 $\mathbf{h}_t$ + 注意力增量（残差隐含）」并标明是本笔记的读法，不再声称原文 Eq (11) 写了残差。
+3. **Eq (14) 缺失**：方法节公式块标为 Eq (12)–(15)，但块内只列了 Eq (12)(13)(15)，Eq (14)（无 $b_i$ 的 Top-K 门控）只在文字里带过；已把 Eq (14) 的 cases 式补进公式块，并注明它是 Eq (16) 令 $b_i=0$ 的特例。
+4. **前置 2 的辅助损失口径**：原文的 $f_i$ 在 Top-$K$（$K>1$）时是「路由次数 / T」，可超过 1，不是比例；V3 的 Eq (18) 用 $N_r/K_r$ 归一。已把前置里的 $f_i$ 定义写清楚，避免把 Top-1 的比例口径套到 Top-$K$。
+5. **归属措辞**：原文 §1 的「V3 自己在架构上的新增」改为「V3 相对 V2 的架构改动」，并就地标注无辅助损失均衡来自 Wang et al. 2024a、MTP 受 Gloeckle et al. 2024 启发，避免把前作策略写成 V3 首创。
+
+**仍无法确认**：$\epsilon$、$\beta$ 数值；E5M6 位宽；DP=2 为 2048 卡反推；MTP 85%–90% 接受率与 1.8× TPS 的测量协议（均同前轮）。
+
+## 2026-11-29 第三轮独立审计
+
+**基准**：arXiv:2412.19437v2（53 页），PDF sha256 `812a3fd645c80725354de9d831a6785503007a60681461407f64e97305fa9330`。重新打开 PDF，不复用前两轮结论。
+
+**范围**：Eq (1)–(28) 全部方法公式、符号表、前置知识 1–7、Table 3 / 4 / 5 / 6 / 7 / 9 的关键行、Figure 2 / 3 / 5 的读数。
+
+**逐项核对**：
+
+- Eq (1)–(5) p7：$c_t^{KV}$、$k_t^C$、$k_t^R=\mathrm{RoPE}(W^{KR}h_t)$、$k_{t,i}=[k_{t,i}^C;k_t^R]$、$v_t^C$；$W^{UK},W^{UV}\in\mathbb{R}^{n_hd_h\times d_c}$、$W^{KR}\in\mathbb{R}^{d_h^R\times d}$。
+- Eq (6)–(11) p8：$d'_c$ 的 query 压缩、$W^{QR}\in\mathbb{R}^{n_hd_h^R\times d'_c}$、$\sqrt{d_h+d_h^R}$、因果求和、$W^O$。
+- Eq (12)–(16) p8–9：共享 / 路由专家、$g$ 的归一化、Eq (14) 的原始 $s$ Top-K 与 Eq (16) 的 $s+b$ Top-K、$b_i$ 只参与路由。
+- Eq (17)–(20) p9：$N_r/(K_rT)$、$s'$ 的全专家归一、$P_i$。
+- Eq (21)–(25) p10–11：$M_k\in\mathbb{R}^{d\times2d}$、$h'^k$、$T-k$ 切片、$P^k_{i+k+1}$、$-1/T\sum_{i=2+k}^{T+1}$、$\lambda/D\sum$。
+- Eq (26)–(28) p30：clip、K3 估计器、$A_i$ 只减均值、不除 std。
+- Table 4 / 5 的 20 格消融逐格数：MTP 17 改善 / 1 平 / 2 差；aux-loss-free 同为 17 / 1 / 2；MMLU 在两张表各有一处下降。
+- Table 3 / 6 / 7 / 9：base / chat 的关键数字与 R1 蒸馏的 31.1→37.4、74.6→83.2、718→783、769→1510。
+
+**修正**：
+
+1. **前置知识 2 的 $f_i$ 说明**（p9 Eq (18)）：原写「Top-$K$ 时可超过 1」；$f_i$ 是「路由到专家 $i$ 的 token 次数 / $T$」，单个 $f_i\le1$，Top-$K$ 时是 $\sum_i f_i=K_r$。已改为「Top-1 时每个 $f_i$ 就是该专家的 token 比例；Top-$K$ 时 $\sum_i f_i=K_r$、单个 $f_i$ 仍不超过 1，V3 的 Eq (18) 再乘 $N_r/K_r$ 使完全均衡时 $f_i\approx1$」。
+
+**仍无法确认**：$\epsilon$、$\beta$ 数值；E5M6 位宽；DP=2 为 2048 卡反推；MTP 85%–90% 接受率与 1.8× TPS 的测量协议（均同前轮）。

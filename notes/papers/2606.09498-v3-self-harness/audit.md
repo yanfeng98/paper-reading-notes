@@ -285,3 +285,89 @@ Figure 5（p13）是 MiniMax 在 TB2 上的三段代码 diff，能直接看到�
 - 原「原文自身的表述张力」整节（6 条）；
 - 原「与本仓库其他条目的关系」完整版（读者版只留 5 条咬合点）；
 - 原「清单回写」整节。
+
+## 2026-11-28 方法自足与公式复核
+
+**核对对象与凭据**：`notes/papers/2606.09498-v3-self-harness/note.md` 的「方法」节；原文 `/tmp/opencode/pdfs/2606.09498-v3-self-harness.pdf`，31 页，9,572,735 B，sha256 `eb38452b5d357499ff3a2f7aa8bd7b8c1c1409dbafadaff3624071b2f7b1b302`（与 2026-11-09 首次记录一致）。用 pymupdf 打开并逐页读 p4–p8（§3.1–3.4 与 Algorithm 1）、p9（§4.1 splits/protocol）、p11（Metrics 与 Table 1）、p15（§5 局限）；公式按矢量文本读取，不靠记忆。
+
+**逐条核对过的公式（页码均为 PDF 页）**
+
+| 笔记位置 | 原文位置 | 结论 |
+| --- | --- | --- |
+| $(M,h,x)\to(\tau,y)$，$z=\mathcal{E}(x,\tau,y)$ | §3.1，p5 | 一致；原文用 $\mathcal{E}$（符号列表写 $E$） |
+| $r_i=(x_i,\tau_i,y_i,z_i)$，$R_t=\{r_i\}_{i=1}^{\lvert D_{\mathrm{in}}\rvert}$，$F_t=\{r_i\in R_t\mid z_i=\text{fail}\}$ | §3.2，p6（未编号） | 本次新增，逐符号与原文一致 |
+| $\phi(r_i)=(c_i,q_i,m_i)$，$C_\phi=\{r_i\in F_t\mid\phi(r_i)=\phi\}$ | §3.2，p7（未编号） | 一致；原文强调 exact agreement、deterministic |
+| $\mathcal{P}_t=\{(\Delta_j,a_j)\}_{j=1}^{K}$，$h_t^{(j)}=\Delta_j(h_t)$ | §3.3，p7（未编号） | 一致；原文 $P_t$ 为花体 $\mathcal{P}$，本次把笔记 $A_t$ 一并改为 $\mathcal{A}_t$ |
+| $\Delta_{\mathrm{in}}^{(j)}=P_{\mathrm{in}}(h_t^{(j)})-P_{\mathrm{in}}(h_t)$，$\Delta_{\mathrm{ho}}^{(j)}=P_{\mathrm{ho}}(h_t^{(j)})-P_{\mathrm{ho}}(h_t)$ | §3.4，p8 | 一致；顺序、下标、基准 $h_t$ 均对 |
+| $\Delta_{\mathrm{in}}^{(j)}\ge0$，$\Delta_{\mathrm{ho}}^{(j)}\ge0$，$\max(\Delta_{\mathrm{in}}^{(j)},\Delta_{\mathrm{ho}}^{(j)})>0$ | §3.4，p8 | 一致；三条件缺一不可 |
+| Algorithm 1 第 1–24 行 | p6 | 逐行比对；补上原第 13/15 行 `Accept(Δ_j)`/`Reject(Δ_j)` 与 `⊲` 注释，并加原行号 |
+
+**特别核对的三处口径**
+
+1. **$h_T$ 的返回值**：原文只在第 24 行 `return h_T`，没有对合并结果复评。笔记改为分三种情形写：全拒轮 $h_T=h_{T-1}$（最后一轮第 2 行已评）；单候选 $h_T=h_{T-1}^{(j)}$（第 8 行已评）；多候选合并则算法内未复评。仓库 `workflow/scripts/run_self_harness_loop.py` 会补一次合并后评估 + 同一道门，仍标注为「实现细节，不是论文算法」。
+2. **held-in 是否泄漏给 proposer**：Algorithm 第 2 行的 $R_t$ 只在 $D_{\mathrm{in}}$ 上定义（§3.2，p6）；第 8 行虽然也返回候选的 $R_t^{(j)}$，但算法**没有**再把它送进 `BuildEvidenceBundle`——本次把这句写进逐项读法。proposer 侧按 §3.3（p7）原文是 "structured cross-case evidence rather than raw execution logs"，held-out 按 §4.1（p9）"never shown to the proposer and is used only by the automatic promotion gate"。
+3. **全拒时保留 $h_t$**：第 18–19 行 $h_{t+1}\leftarrow h_t$，原文注释 "no accepted candidate"；笔记保留并写明「循环不会因一轮无改进而退化」。
+
+**新增的前置知识**（`### 前置知识：读懂本节所需的背景`，5 条，均标「本笔记补充（前置）」）
+
+1. harness 定义与可编辑 surface、「不改权重」的含义（原文 §3.1 p4–5、§4.1 p9–10 有简述，注明以原文为准）。
+2. held-in/held-out 协议与 pass@k：给了 pass@k 的无偏估计式（Chen et al., 2021，Codex），并明确 **本文不用 pass@k**，而是 Pass (%) + 每候选 2 次重复、门作用在聚合通过数上（§4.1 p11、§3.4 p8）。
+3. 失败签名三元组与聚类的作用（§3.2 p6–7 有简述）。
+4. RSI 循环的抽象形式 $h_{t+1}=F(h_t,\text{evidence}(h_t))$ 与 proposer–validator 分工；纯外部背景。
+5. 与外部 meta-agent（Meta-Harness，Lee et al., 2026；原文相关工作把 Hu et al., 2025、Zhuge et al., 2024 的自动设计工作与它并列引用）的区别：本文 proposer 是同一个固定 $M$，不是外部 LLM。
+
+**修正项**
+
+- $\mathcal{A}_t$ 原写作 $A_t$；原文 p6–7 为花体（txsys 字体），已统一为 $\mathcal{A}_t$，符号表同步。
+- $P_{\mathrm{in}}/P_{\mathrm{ho}}$ 原写「通过任务数（或通过率），原文两种说法并用」；原文 §3.4 p8 明确定义为 number of passed tasks，重复评估时用 aggregate pass counts，已按原文收窄，并注明 Table 1 折算成 %。
+- Algorithm 1 转写补原行号、`Accept`/`Reject` 两行与注释；逐项读法的行号引用随之从「6–10 / 11–12」改为「6–17 / 18–22」。
+- 新增 $r_i/R_t/F_t$ 公式块（原文 p6 未编号），并标「原文 Eq（未编号）」。
+- 符号表补 $h_0$、$x_i$、$\tau_i$、$y_i$、$z_i$ 的取值、$R_t^{(j)}$、$\mathcal{A}_t$ 的元素；$K$、$T$ 的「原文未给数值」保留。
+- Proposal 节把「不是外部优化器」改为「不是外部优化器，也不是另一个模型」，并引原文 "structured cross-case evidence rather than raw execution logs"。
+- 方法节末尾新增「延伸阅读（可选，不是读懂本节的前提）」，链接 HarnessX、RRSI、Prime Agent、HarnessPro；正文不再依赖其他笔记。
+- 「核心想法」加一句衔接，指向方法节的前置知识。
+
+**属于补充背景、不是原文内容的部分**：pass@k 公式与 Codex 出处；RSI 的抽象递推式；「操作规程 vs 大脑」的类比；proposer–validator 的一般分工表述；meta-agent 方案的一般描述（Meta-Harness 的名字与引用来自原文 §2 p4，但其「更强外部 agent」定位是按原文 §1/§2 转述）。原文自身的公式均为未编号式，无 Eq (n) 可引。
+
+**未确认/保留**：$K$、$T$ 的数值，诊断所用 LLM，合并后是否复评（论文算法未画），held-out 是否等价独立 test（否，参与准入）——均维持原笔记的「未说明」口径，本次未新增推断。
+
+## 2026-11-28 独立复核（二次审计）
+
+**基准**：`/tmp/opencode/pdfs/2606.09498-v3-self-harness.pdf`，31 页；sha256 `eb38452b5d357499ff3a2f7aa8bd7b8c1c1409dbafadaff3624071b2f7b1b302`（与来源信息一致）。逐页读 p.4–8（§3.1–3.4 与 Algorithm 1）、p.9（§4.1 splits/protocol）、p.11（Metrics 与 Table 1）。**只改方法节，主要结果数字未动。**
+
+**确认**：
+
+- 执行关系 $(M,h,x)\to(\tau,y)$、$z=\mathcal{E}(x,\tau,y)$（§3.1，p.5）与原文一致；原文符号列表用 $\mathcal{E}$/E 两种写法，笔记已注明。
+- 失败签名 $\phi(r_i)=(c_i,q_i,m_i)$、$C_\phi=\{r_i\in F_t\mid\phi(r_i)=\phi\}$（§3.2，p6–7，未编号）与原文一致；$c_i/q_i/m_i$ 的定义、exact agreement、deterministic 聚类均对。
+- Proposal 的 $\mathcal{P}_t=\{(\Delta_j,a_j)\}_{j=1}^{K}$、$h_t^{(j)}=\Delta_j(h_t)$（§3.3，p7）与 $\mathcal{A}_t$ 的五元组元素（Algorithm 1 第 12 行）一致。
+- 接受门 $\Delta_{\mathrm{in}}^{(j)}\ge0$、$\Delta_{\mathrm{ho}}^{(j)}\ge0$、$\max(\Delta_{\mathrm{in}}^{(j)},\Delta_{\mathrm{ho}}^{(j)})>0$（§3.4，p8）逐项正确；重复评估时对 aggregate pass counts 用同一规则，也对。
+- Algorithm 1（p6）第 1–24 行逐行一致：第 2 行只评当前 harness、第 8 行返回 $R_t^{(j)}$ 但不再送进 `BuildEvidenceBundle`、第 18–22 行全拒保留 $h_t$、第 24 行 `return h_T` 的三种情形，笔记均正确。
+- 主要结果复核未发现数字变化：Table 1（p11）九组 Overall、最大绝对 +40.6、最大相对 +132%、held-out 21/33、GLM SWE held-out 32→33/66 等与原文一致。
+
+**本轮修正**：
+
+1. 前置知识 ⑤ 把 Meta-Harness 的引用由「Hu et al., 2025」改为「Lee et al., 2026」——原文相关工作把 Meta-Harness 归给 Lee et al. 2026，Hu et al. 2025 是 ADAS；已在 note 与 audit 同步。
+2. pass@k 从「前 $k$ 次里至少一次通过」改为「从中取 $k$ 次至少一次通过」——原文/Codex 的无偏估计是从 $n$ 个样本中抽 $k$ 个，不是只看前 $k$ 个。
+3. Algorithm 读法里的「四元组」改为「五元组」，并写出 $(h_t^{(j)},\Delta_j,a_j,\Delta_{\mathrm{in}}^{(j)},\Delta_{\mathrm{ho}}^{(j)})$——原稿说四元组但列了五项，与符号表、Algorithm 第 12 行不一致。
+
+**仍未确认**：$K$、$T$ 的具体数值；诊断所用 LLM（论文正文未说明）；同轮多 accepted 合并后的复评（论文算法未画，仓库实现会补）；held-out 参与准入，因而不是独立 test。`doc_lint` 无问题（独立公式块 7、行内公式 150）。
+
+## 2026-11-29 第三轮独立审计
+
+**基准**：`/tmp/opencode/pdfs/2606.09498-v3-self-harness.pdf`，31 页，sha256 `eb38452b5d357499ff3a2f7aa8bd7b8c1c1409dbafadaff3624071b2f7b1b302`。本轮按 PDF 文本层核对 §3.1–§3.4、Algorithm 1（p6）、Table 1（p11）；Figure 4（p12）回 500/700 dpi 渲染页看 marker 与 67.2 的父分支。只读核对，未运行代码、未复现。
+
+**确认**：
+
+- 失败记录 $r_i=(x_i,\tau_i,y_i,z_i)$、$R_t$、$F_t$、$\phi(r_i)=(c_i,q_i,m_i)$、$C_\phi$（§3.2，p6–7）与原文一致；聚类是 signature 完全相等的确定性匹配。
+- Proposal 的 $\mathcal{P}_t=\{(\Delta_j,a_j)\}_{j=1}^{K}$、$h_t^{(j)}=\Delta_j(h_t)$ 与接受门三条件（§3.3–3.4，p7–8）逐项一致。
+- Algorithm 1（p6）1–24 行逐行一致：第 2 行只评当前 harness、第 8 行返回 $R_t^{(j)}$ 但不再送进 `BuildEvidenceBundle`、第 18–22 行全拒保留 $h_t$、第 24 行 `return h_T` 的三种返回情形。
+- Table 1（p11）九组 Overall、最大绝对 +40.6、最大相对 +132% 未变；Figure 4（p12）绿色菱形确为最终 harness（图例未单列）；67.2 的 step line 从 44.4 出发，与 76.4、74.7 同属 $h_0$ 的候选，因此「67.2 低于同轮 76.4 仍被接受」成立。
+
+**修正**：
+
+1. §4.3 走通例子原写「同一组合还保留了另外两处编辑——尽早创建 required output artifact，以及 50 条 tool messages 后重定向」。这把 answer.txt 例子与 Figure 5 的 `Missing artifacts > create output early` 当成两条，重复计数并漏掉 schema-invalid 编辑。改为：answer.txt 这条就是 `create output early`；另两处是 `use correct content tags` 与 `redirect after 50 tool calls`（三处编辑见 Figure 5 图注与 §4.3 正文）。
+2. 主要结果第 4 条 MiniMax/TB2 的保留编辑补上 `schema-invalid content`，与 §4.3、Figure 5 的三处列表一致。
+3. $q_i$ 的两处释义由「哪一步导致终端原因」改为「相关行为在因果链上的地位（直接致因/促成因素）」；原文 §3.2 p7 的定义是 causal status，不是 step 下标。
+4. TB2 held-out 21 标注为按 64 例与两腿两次重复反推；原文未给 43/21 拆分，避免把推断写成原文。
+
+**仍无法确认**：$K$、$T$ 的具体值；诊断所用 LLM；同轮多 accepted 合并后的复评（论文算法未画，仓库实现补做）；held-out 参与准入，因而不是独立 test。`doc_lint` 无问题（独立公式块 7、行内公式 152）；站点渲染 `math 7/7`、`brokenImages 0`。

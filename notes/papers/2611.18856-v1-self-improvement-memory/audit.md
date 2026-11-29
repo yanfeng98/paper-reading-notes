@@ -278,3 +278,45 @@ Ethics Statement 另提醒两点（不算 Limitations，但影响解读）：自
 - 原「案例：记忆怎样改变后续编辑」整节；
 - 原「局限与待确认」完整版（作者承认 + Ethics + 读者判断）；
 - 原「与仓库其他条目的关系」完整版（读者版只保留咬合点）。
+
+## 2026-11-28 方法自足与公式复核
+
+- **基准**：`/tmp/opencode/pdfs/2611.18856-v1-self-improvement-memory.pdf`，35 页、525,024 B、sha256 `a8299ba5b16577dd328d602e32f35b914b9393ffb38148d2410f358d4d90ff3d`（与建档一致）。
+- **逐条核对的公式**（400 dpi 局部渲染，不靠文本层）：
+  - Eq (1)，p.3：$\mathcal{C}_t=P(H_t,F_t,\mathcal{D}_t)$；$H_{t+1}=\mathcal{S}(H_t,F_t,\mathcal{C}_t,F_t^{C})$，无记忆项。
+  - Eq (2)，p.4：$m_i=(c_i,[(a_{ij},o_{ij},p_{ij})]_j)$，括号层级、$j$ 下标、三元组顺序均与原文一致；原文紧随其后给出 $\mathcal{M}_t=\{m_i\}$。
+  - Eq (3)，p.4：两式都加 `; \mathcal{M}_t`，proposer 侧参数为 $(H_t,F_t,\mathcal{D}_t)$、selector 侧为 $(H_t,F_t,\mathcal{C}_t,F_t^{C})$，与原文一致。
+  - 未编号更新规则，p.4：$\mathcal{M}_{t+1}=U(\mathcal{M}_t,e_t)$，$e_t=\varnothing$ 时 $U(\mathcal{M}_t,\varnothing)=\mathcal{M}_t$；"Each proposal cites an existing root cause or names a new one"。
+  - §3.3（p.4）：源侧从空 SIM 开始、产出 $(H_S,\mathcal{M}_S)$；四个条件的起始 harness 与记忆条件；目标侧保留普通历史 $\mathcal{D}_t$。
+  - 非公式表述，p.3–p.4：selector 的选择准则为 performance / complexity / domain specificity / regression risk；proposer 与 selector 都读完整 SIM，无检索、无截断；只有入选编辑写回，回归与未实现预测也写。以上均已与原文对齐。
+- **方法节新增**：
+  - `### 前置知识：读懂本节所需的背景` 七条（均标「本笔记补充（前置）」）：① harness 与冻结模型；② RSI 提议—评估—选择；③ RRSI 正则化搜索（含一条 argmax 准入式）；④ 以根因为键的记录粒度；⑤ proposer/selector 双读；⑥ 跨设定两域与 judge 差异；⑦ 与 Harness² 的区别。
+  - §2 新增目标增益 $\Delta_T$ 的展开式（明确标「本笔记整理，非原文编号」）与四个域 benchmark 对应。
+  - §4 新增未编号更新式的独立公式块与逐项读法；§5 补「源侧从空记忆开始」「源侧历史只经 SIM 进入」。
+  - 方法节末尾 `### 延伸阅读（不是理解前提）`：RRSI / Harness² / Self-Harness 三个链接，明确不必先读。
+- **本轮修正**：
+  1. 符号表 $t$ 由 $1,\dots,N$ 改为原文的 $t=0,\dots,N-1$（§3.1），并注明叙述里说第 1–10 轮。
+  2. $M$ 行补全跨模型配置（源 Claude Opus 5.5 / 目标 Gemini 3.8 Flash），避免「两阶段都 Gemini」的误读。
+  3. §1 补「通过筛查的候选才被执行」「$P,\mathcal{S}$ 是 LLM harness 工程师、$M$ 只执行任务」。
+  4. §7 把「相对前代」拆成「相对前代 RSI 搜索器（含 RRSI）」与「相对 Harness²」，并据原文 §3.1 写清选择准则仍是性能、复杂度、领域特定性、回归风险；不再暗示沿用 RRSI 的正则准入。
+  5. 「边界与局限」里 workspace「增益最大」限定为**六个跨数据集设定**（Figure 11a，p.30），不是普遍结论；跨模型段的「workspace 差距最大」保留在跨模型语境中。
+  6. `Full SIM` 与 `Problem-Only` 的差值来源补「诊断之外的证据与历史」的限定；方法节未改任何结果数字。
+- **补充背景而非原文**：前置 ①–⑦ 中，①–⑤ 的机制在本篇 §3.1/§3.2/D.2 有简述或定义，RRSI 正则项、Harness² 库、RRSI judge 配置来自前作（RRSI arXiv:2609.24972v3、Harness² arXiv:2610.14224v1），按前作笔记与原文核对后复述；$\Delta_T$ 与 RRSI 准入式是本笔记为自足化补的记法，不声称是原文编号公式。
+- **仍无法确认**：本篇只写「adopt RRSI's environments, seed harnesses, and evaluation interfaces」，没有说明是否沿用 RRSI 的噪声地板/成本准入等选择侧门槛，因此本笔记只陈述「不改提议—评估—选择循环」，不主张沿用或废弃正则准入。workspace judge 统一为 Gemini 3.8 Flash 后与 RRSI 原混合 judge 的分数可比性，原文未讨论。
+
+### 2026-11-28 独立审计（方法自足复核，第二轮）
+
+- **基准**：`/tmp/opencode/pdfs/2611.18856-v1-self-improvement-memory.pdf`，35 页，sha256 `a8299ba5b16577dd328d602e32f35b914b9393ffb38148d2410f358d4d90ff3d`（与建档一致）。逐页读 §3.1–§3.3、§4.1–§4.4、A.2、D.1–D.2、E.4、F.2–F.3；Eq (1)–(3) 与未编号更新式用文本层逐符号核对。
+- **修正（1 项）**：§7 与「边界与局限」原先只写「不改 proposer/selector 的搜索流程」，没有把「RRSI 接口沿用 ≠ 准入规则沿用」讲明。已补：原文只说沿用 RRSI 的环境、种子 harness 与评测接口；噪声地板、成本准入、领域守卫是否也用没有说明，因此不能把 RRSI 的准入规则或省 token 增益算到本篇。
+- **确认无误**：Eq (1) 的记忆前形式；Eq (2) 的 $(c_i,[(a_{ij},o_{ij},p_{ij})]_j)$ 与 $\\mathcal{M}_t=\\{m_i\\}$；Eq (3) 两侧都加 $;\\mathcal{M}_t$；未编号更新式 $\\mathcal{M}_{t+1}=U(\\mathcal{M}_t,e_t)$、$e_t=\\varnothing$ 时不变；四个对照条件的起始 harness 与记忆；Table 5/6 的 10 个设定、Table 3 配对研究（+2.36、95% CI [1.05, 3.68]、$p=0.003$、$d_z=1.28$）、Table 1 代际链与 Table 2 共享 harness。未改结果数字。
+- **仍无法确认**：RRSI 选择侧准入是否被沿用；SIM 的 token/运行时长开销（原文未报告）。
+- **Lint**：`doc_lint.py` 通过（6 个公式块、160 个行内公式，0 问题）。
+
+## 2026-11-29 第三轮独立审计
+
+- **基准**：`/tmp/opencode/pdfs/2611.18856-v1-self-improvement-memory.pdf`，35 页，525,024 B，sha256 `a8299ba5b16577dd328d602e32f35b914b9393ffb38148d2410f358d4d90ff3d`。本轮重新抽取 §3.1–§3.3、§4.1–§4.4、附录 C.1/C.3 与 Figure 11a 的文本，逐条核对当前 `note.md`。
+- **确认**：Eq (1)–(3) 与更新式 $\mathcal{M}_{t+1}=U(\mathcal{M}_t,e_t)$、$e_t=\varnothing\Rightarrow U=\mathcal{M}_t$ 逐符号一致（Eq (1)(2)(3) 在 p3–4）；Table 3 的 10 对配对（9/10、均值 +2.36、95% CI [1.05,3.68]、t(9)、p=0.003、符号秩 p=0.006、dz=1.28）复算吻合；Figure 3/4 的起点/终值与 note 表一致（Table 5/6 是同组数据的表列）；Figure 11a 的 +12.96 确为六个跨数据集设定中 Full SIM 的绝对值增益最大者。
+- **修正**：
+  1. **成本口径的自相矛盾**：`note.md` 的「读者判断」原写「论文未量化 token 与运行时长」，但方法节已写附录 C.1 给出编码域约 4 h/轮（评测 1.7 h、候选采样 34 min）。已改为「论文未量化 token，也没做同等 token 预算的对照；运行时长只给了编码域一个约 4 h/轮的量级，且未按记忆条件分列 SIM prompt 的额外开销」。
+- **未修/仍无法确认**：SIM 本身的 prompt token 开销、各记忆条件的运行时分解、跨 run 的方差（独立重复只做编码域）原文均未给；RRSI 的噪声地板/成本准入/领域守卫是否被本篇沿用，原文没有说明（note 已按「不假定沿用」处理）。
+- **覆盖度**：A（表/数字）复核 Table 3、Figure 3/4 与 Figure 11a；B（机制）复核 Eq (1)–(3)、更新式与四个对照条件；C（引用）复核 Eq 页码与附录；D（措辞）复核「沿用 RRSI 接口不等于沿用准入」；E（图）本轮只核 Figure 11a 文本，未重测 Figure 5/8；F（读图）未重做；G（遗漏）复核前置知识七条与成本口径；H（一致性）复核成本口径与 Figure 11a 的 +12.96；I（方法自足）复核 RRSI 前置公式与 Eq (1)–(3) 的符号。

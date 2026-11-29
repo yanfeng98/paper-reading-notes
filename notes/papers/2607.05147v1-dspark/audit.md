@@ -231,3 +231,49 @@ DeepSpec 仓库（`deepseek-ai/DeepSpec`，MIT，2026-06-26 创建，2026-07-09 
 - 原「实验与证据」的逐表逐图内容：Table 1 的复算与字体验证、Figure 2 的位置级读数表与论证链、Figure 3/4 的深度/长度/延迟读数、Figure 5/6 的阈值扫描与校准数字、Figure 7/8 的生产数字与 budget 读数口径；
 - 原「局限与待确认」完整版；
 - 原「与本仓库其他条目的关系」的完整表述（读者版压成 5 条）。
+
+## 2026-11-28 方法自足与公式复核
+
+- **基准文件**：`/tmp/opencode/pdfs/2607.05147v1-dspark.pdf`，arXiv v1，33 页，sha256 `522036b0cc16ad4678bd7c278dd0a0ab4da31170af7b97c2041067cc09a8289a`（与上方「来源与版本」记录的抓取版本一致）。
+- **核对方式**：pymupdf 打开 PDF，逐页读 §2（p3–p4）、§3（p5–p10）、§5.1–5.3（p16–p17）、Appendix A（p32–p33）的矢量文本，公式按字符逐个比对；调度器对照 Algorithm 1（p8）；生产异步调度对照 §5.2（p16–17）。
+- **核对的公式与页码**：Eq (1) p3；Eq (2)–(3) p4；Eq (4) p6；Eq (5) p6；Eq (6) p6；Eq (7)–(8) p7；§3.2.2 的 $a_{r,j}$、$B$、$\tau$、$\Theta$ 与 Algorithm 1 p8；Eq (9)–(10) p9；Eq (11)–(12) p9–p10；Appendix A 的反例数值 p32–33。
+- **新增「前置知识」六条**（10–24 行，含 1 个公式块）：① 投机解码一轮流程（p3 §2.1）；② lossless 与 $\sum_x\min(p,q)=1-\tfrac12\lVert p-q\rVert_1$（原文 §3.3 引 Leviathan et al. 2023）；③ EAGLE/EAGLE-3 的自回归与 TTT（§2.2、§4.1）；④ DFlash 的并行 backbone 与 KV 注入（§2.2 Eq 2–3）；⑤ 并行 backbone 缺 token 间条件、顺序头补什么（§3.1）；⑥ ECE/温度缩放与 $\Theta=\tau\cdot\mathrm{SPS}(B)$（§3.2.1–3.2.2）。其中 ①②③⑤⑥ 是前作/通用文献背景（标「本笔记补充（前置）」），④ 是原文 §2.2 已有的简述。
+- **修正项**：
+  1. 「问题」节把 $L$ 写成「正比于」$(T_{\mathrm{draft}}+T_{\mathrm{verify}})/\tau$，原文 Eq (1) 是等号；已改为等号并标注 Eq (1)，同时补「$\tau$ 含 bonus」与原文脚注一致。
+  2. 符号表原写「$r$ … §3.4 又用作请求下标」；原文没有 §3.4，请求下标出现在 §3.2.2，已改。
+  3. 符号表补齐方法节公式用到但缺行的符号：$X$、$K_i/V_i$、$T$（STS 温度）、$K$（生产截断长度）；并补 $W_c$ 在 RNN 头中的第二组维度 $\mathbb{R}^{r\times(2r+d)}$、$W_g/W_o$ 的维度。
+  4. 调度器的逐项读法补「单个请求一轮最多接受 $1+\gamma$ 个 token」，与 accepted length 上限一致；并说明 $B$、$\tau$ 里的两个 `1` 原文未逐字解释，是按脚注 1「anchor 与 bonus 同一 token」的读法。
+  5. 「贪心给出全局最优」补上原文的充要条件口径（if and only if，p9）。
+  6. 原有 8 个方法公式块补原文 Eq 号（Eq 2–3、4、5、6、7–8、9–10、11–12），调度器块标 §3.2.2/Algorithm 1；新增的前置恒等式块不属于原文编号公式，未加号。
+  7. 方法节末尾原来的「见 `audit.md`」改为就地说明两项训练侧优化与变长 kernel 改造（§5.1、§5.3），并明确 target 只写 V4-Flash/Pro **preview**。
+- **未发现需要改动的公式**：Eq (2)–(12) 的变量、上下标、系数、求和范围、$\top$、$\odot$、$1-\sigma$、$W_1[x_{k-1}]$ 查表、$c_k^*$ 的 $\tfrac12$ 系数均与原文一致；$w_k=\exp(-(k-1)/\gamma)$、$\alpha$ 三个默认权重、$a_{r,j}=\prod_{i\le j}c_{r,i}$ 均一致。
+- **补充背景而非原文内容的**：前置知识中的「拒绝时从归一化 $\max(p^t-p^d,0)$ 采样」是标准投机采样理论，原文未展开；EAGLE 系列「复用 target embedding/多层 hidden、把采样 token 喂回」是前作机制的一般描述，原文只写「自回归 + TTT」；温度缩放的 $\sigma(\operatorname{logit}(c)/T)$ 形式是标准写法，原文只说逐位置一维温度网格搜索。
+- **复核后仍存疑**：原文 §3.2.2 的 `1` 未逐字定义（本笔记按 anchor/bonus 约定解读）；生产版「两步之前」的 confidence 与「最新累积分数排序」原文在 p16 用分号并列写明（历史预测只定 $K$、当前候选按最新分数排序），本笔记照此分别保留，但未找到更精确的实现描述；STS 的校准集规模与网格范围原文未给。
+- **校验**：`python3 -I skills/summarize-paper-methods/scripts/doc_lint.py notes/papers/2607.05147v1-dspark/note.md` → 无问题（9 个公式块，249 个行内公式）。方法节约 172 行。
+
+## 2026-11-28 独立公式与前置知识审计（复核对前一节）
+
+- **基准**：`/tmp/opencode/pdfs/2607.05147v1-dspark.pdf`，33 页，sha256 `522036b0cc16ad46…`（与上节一致）。逐页读 p3（Eq 1）、p4（Eq 2–3）、p6（Eq 4–6）、p7（Eq 7–8）、p8（§3.2.2 + Algorithm 1）、p9–10（Eq 9–12）、p32–33（Appendix A）。
+- **公式确认**：Eq (1) 是等号；Eq (4) 的 $p_k$ 对全词表归一化、$B_k(x_0,x_{<k},v)$ 三参数；Eq (5) 的 $W_1[x_{k-1}]W_2$；Eq (6) 的 $z_k=[s_{k-1};W_1[x_{k-1}];h_k]$、$1-\sigma$ 与 $W_2^\top$；Eq (7)–(8) 的 $w^\top[h_k;W_1[x_{k-1}]]$ 与 $\tfrac12$；调度器的 $a_{r,j}$、$B=\sum(1+\ell_r)$、$\tau=\sum(1+\sum a_{r,j})$、$\Theta=\tau\mathrm{SPS}(B)$；Eq (9)–(12) 的 $w_k$、三项损失与 $0.1/0.9/1.0$ 权重均一致。
+- **修正**：符号表的 $\gamma,\tau$ 行原写「离线 7 / 生产 5」，易被读成 $\tau$ 的取值；改为「$\gamma=7$（离线）/ 5（生产）；$\tau\le 1+\gamma$（$\gamma=7$ 时上限 8）」。
+- **前置知识**：lossless 恒等式、EAGLE/TTT、DFlash 的 KV 注入、并行 backbone 缺条件、ECE/温度缩放均标为前作/通用背景；DFlash 明确是 DSpark 的 backbone，未写成 DSpark 贡献。
+- **仍无法确认**：$B$、$\tau$ 里的两个 `1` 原文未逐字解释（按脚注 1 的 anchor/bonus 同一 token 读）；生产版两步延迟的容量估计误差未量化。
+- **doc_lint**：`python3 -I skills/summarize-paper-methods/scripts/doc_lint.py notes/papers/2607.05147v1-dspark/note.md` → 无问题（9 个公式块，251 个行内公式）。
+
+## 2026-11-29 第三轮独立审计
+
+**基准**：`/tmp/opencode/pdfs/2607.05147v1-dspark.pdf`，33 页，sha256 `522036b0cc16ad4678bd7c278dd0a0ab4da31170af7b97c2041067cc09a8289a`。本轮按 PDF 文本层核对 Eq (1)–(12)（p3–10）、Algorithm 1（p8）、Table 1（p11）、Figure 2（p12）与 §5.2/§5.4 的生产数字；Figure 2 回 200 dpi 渲染页目读；未运行代码、未复现。
+
+**确认**：
+
+- Eq (1) 的 $L=(T_{\mathrm{draft}}+T_{\mathrm{verify}})/\tau$、Eq (2)–(3) 的 $H_{\mathrm{ctx}}$ 与 $K_i/V_i$ 拼接、Eq (4) 的逐位置 softmax、Eq (5) 的秩 256 Markov 分解、Eq (6) 的 RNN 头、Eq (7)–(8) 的 confidence 与解析接受率、Eq (9)–(12) 的三项损失与权重 0.1/0.9/1.0 均逐项一致。
+- Algorithm 1（p8）的候选排序、$B=R$、$\tau^*=R$、$\Theta_{\mathrm{best}}=R\cdot\mathrm{SPS}(R)$、逐候选更新与 early-stop break 一致。
+- $B$ 与 $\tau$ 里的两个 `1`：原文未逐字解释；按脚注 1「anchor 与 bonus 是同一个 token」，$B$ 的 `1` 是 anchor 输入、$\tau$ 的 `1` 是 bonus——笔记已标为按脚注的读法，不是原文原话。
+- Table 1（p11）Qwen3 三个规模的 macro-average 30.9%/26.7%/30.0% 与 16.3%/18.4%/18.3%、Gemma4 的 +6.6%/+16.1% 均按表复算一致；Figure 2 的 DFlash 位置 1 约 0.885、Eagle3 约 0.811，DFlash 后段 Code/Math 约 0.777/0.828，DSpark 末位约 0.851/0.882 与图一致。
+- 生产数字：matched throughput 下 60%–85%（Flash）/57%–78%（Pro）、严格 SLA 下 661%/406%、并发 <200/<150 均与 §5.4 一致。
+
+**修正**：
+
+1. 符号表补 $d$（hidden 维度，原文未给数值）；$H^{(l_i)}$ 行补 $m$ 为抽取层数、$l_i$ 为层号。
+
+**仍无法确认**：$B$、$\tau$ 两个 `1` 的原文逐字解释；生产版两步延迟带来的容量估计误差未量化；生产 `SPS(B)` 只给曲线未给原始数据；V4-Flash/Pro checkpoint 未复跑。`doc_lint` 无问题（独立公式块 9、行内公式 255）；站点渲染 `math 9/9`、`brokenImages 0`。

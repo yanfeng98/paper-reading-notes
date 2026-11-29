@@ -206,3 +206,58 @@ nanoGPT speedrun 测的是「agent 能把 124M GPT 达到固定验证损失所�
 
 - [44] RLM：<https://arxiv.org/abs/2512.24601>
 - [19] Continual Harness：<https://arxiv.org/abs/2605.09998>
+
+## 2026-11-28 方法自足与公式复核
+
+- **基准**：`2608.23552-v1-prime-agent.pdf`，pymupdf 计 16 页；sha256 `973323f2d3d85f3ec9b21709248b65ba236cf527cd5cc9ff556909104a5fd370`（与 2026-10-12 复核记录一致）。
+- **核对范围**：§2.1–§2.6（pp.3–6）、附录 B 编排示例（p.16）；逐段比对状态分层（p.4 Figure 2 + 正文）、生命周期（p.5 Figure 3 + §2.4）、`rlm()` 语义（§2.3）、refinement（§2.5）、长时程控制（p.6 Figure 4 + §2.6）。全文检索确认：`Algorithm` 0 次，无 `Eq.`/`(1)` 式编号（两处 `(1)` 分别为 §2 导语的分项编号与参考文献页码 42(1)），v1 确实没有编号公式。
+- **公式**：方法节新增两个 `math` 块，均为**本笔记自拟记号**（$x_t$、$S^{(\mathrm{L}\ell)}_t$、$a_t$、$\tau_t$，正文已标注「不是原文公式」）。内容对齐 §2.2 的两句原话："External state affects generation when the runtime injects it or an operation serializes a result into the context" 与 "Compaction replaces a conversational prefix with a summary and retains the original events in L3"；未引入原文没有的维度、系数或 mask。
+- **新增前置知识**：`### 前置知识：读懂本节所需的背景` 共 8 条，覆盖 ① harness 定义 ② 四类持久状态（prompt notes/memories/skills/subagent specs）③ 长上下文外部化与 RLM ④ 递归调用 ⑤ 四级状态的寿命直觉 ⑥ daemon 与生命周期 ⑦ refinement/版本/回滚循环 ⑧「不改权重」的含义；每条标「本笔记补充（前置）」，原文有对应小节处注明 §2.2/§2.4/§2.5。
+- **修正项**：
+  1. §2.2 表格补「寿命」「写入者」两列。寿命按 §2.2 文字归纳（L1 一次调用；L2 跨轮、跨压缩、卸载后从内核快照与产物重建；L3 分 local/global）；原文未说明 compaction 触发阈值，表中如实标注。
+  2. §2.4 生命周期改为「图 3 顺序」，并注明正文只逐一说明 RUNNING/IDLE/INACTIVE，ADMITTED 仅出现在图 3；原笔记把这四态写成正文定义。
+  3. §2.3 「测试时算力被拆成三份并列报告（token/时间/成本分列）」改为「算力由模型推理、Python 执行、工具调用三部分组成；评测分别报告 token、时间与成本」，对齐原文 "evaluations report tokens, time, and cost separately"。
+  4. §2.3 代码示例按附录 B 原文对齐：两次 `await rlm(...)`、`children = await rlm.list_subagents()`、`await agent_message.send(..., receiver_name=review.name)`；并补「输入是任务文本 + 名字，输出是句柄而非回答」与「子 agent 继承 root 的执行与通信原语」（§2.1）。
+  5. §2.5 注明四类状态接口来自 [19] Continual Harness，本篇只保留运行时语义；补「版本机制保留来源、支持回滚，原文未给自动回滚的触发判据或阈值」与「$\theta$ 始终不动」。
+  6. 方法节开头补一句：两个 `math` 块是本笔记自拟记号，不是原文公式。
+- **补充背景而非原文**：RLM（arXiv:2512.24601）与 Continual Harness（arXiv:2605.09998）各按前作常识写 1–2 句，标为前置；「harness 状态演化 ≠ 模型自进化」是本笔记定位，依据 §2.5 定义句与 θ 固定，不是作者原话。
+- **未改动**：主要结果、边界与局限中的全部数字与结论（95.5%、20/27、7.6 vs 1.2、62.3% vs 59.4%、633 个子 agent 等）保持原样。
+- **仍无法确认**：v1 未给 compaction 触发阈值、refinement 自动回滚条件、heartbeat 停止条件；8/5 博客版是否有形式化仍沿用旧复核记录（本次未重新下载博客版）。
+
+## 2026-11-28 独立复核（二次审计）
+
+**基准**：`/tmp/opencode/pdfs/2608.23552-v1-prime-agent.pdf`，16 页；sha256 `973323f2d3d85f3ec9b21709248b65ba236cf527cd5cc9ff556909104a5fd370`。读 p.3–6（§2.1–§2.6、Figure 2–4）、p.16（附录 B），并核对发布博客。
+
+**确认**：
+
+- 全文检索 `Algorithm` 0 次，无 Eq 编号（两处 `(1)` 是 §2 导语分项编号与参考文献页码）；方法节两个 `math` 块确实标为「本笔记用记号整理 §2.2 的描述，原文没有编号公式」，符号表中的 $S^{(\mathrm{L}\ell)}_t$、$x_t$、$a_t$、$\tau_t$ 也标为本笔记记号——没有把自拟公式冒充原文。
+- 状态分层（p.4 Figure 2 + §2.2）：L0 fine-tuning、L1 compaction、L2 agentic garbage collection、L3 refinement；L1/L2/L3 的边界与「显式序列化才进上下文」均与原文一致。
+- `rlm()` 语义（§2.3）、附录 B 的 `await rlm(...)` / `rlm.list_subagents()` / `agent_message.send(..., receiver_role="child", receiver_name=review.name)` 与 p.16 示例逐行一致。
+- 生命周期（§2.4）：ADMITTED→RUNNING→IDLE→INACTIVE；正文只解释后三个，ADMITTED 只在 Figure 3；daemon 持有会话、客户端 detach 不打断，均对。
+- refinement（§2.5）：/refine 后台调用、轮次边界应用、记录 trigger/intended effect、版本保留 provenance 与 rollback、只补充不可变 base prompt、$\theta$ 不动，均对。
+- 长时程控制（§2.6）与评测核算（root + descendants）均对。
+- 主要结果复核未发现数字变化：95.5%、人类 95.4%、20/27、7.6 vs 1.2、62.3 vs 59.4、68.1 vs 71.0、633 个一层子 agent、23.4M、24/196 均与原文/Figure 5/8/9 一致。
+
+**本轮修正**：
+
+1. 在自拟公式块后补一句：`asm`/`serialize`/`inject`/`compact`/`gc`/`refine` 都是本笔记的算子名，原文没有这些符号——避免读者把算子名当成原文术语。
+2. 在 L3 更新式的读法里补：第二条式子把 L3 统一写成 `refine`，原文还把事件历史与产物由运行时追加进 L3（不由 refinement 版本化）；这里为了「三层各一个写机制」省略了追加路径。
+3. 方法开头把「8/5 博客版」写清为「作者 2026-08-05 发布博客」，并补博客的形式化 $H=(\rho,G,K,M)$。已核博客正文（<https://www.primeintellect.ai/blog/prime-agent>）：它确实给出 $H=(\rho,G,K,M)$，而 v1 没有；原句的事实正确，本轮只是把出处写实。
+
+**仍无法确认**：compaction 触发阈值、refinement 自动回滚的触发判据、heartbeat 停止条件，原文均未给。`doc_lint` 无问题（独立公式块 2、行内公式 21）。
+
+## 2026-11-29 第三轮独立审计
+
+**基准**：`/tmp/opencode/pdfs/2608.23552-v1-prime-agent.pdf`，16 页，sha256 `973323f2d3d85f3ec9b21709248b65ba236cf527cd5cc9ff556909104a5fd370`。本轮按 PDF 文本层核对 §2.1–§2.6、Table 1（p8）、Figure 5（p7）、Figure 6（p8）、Figure 7/8（p9）、Figure 9（p10）与 §3.5 的 Factorio 读数；未运行代码、未复现。
+
+**确认**：
+
+- 原文没有编号公式，也没有 Algorithm 块；笔记 §2.1 的两个 `math` 块（$x_t=\mathrm{asm}(\dots)$ 与 $S_{t+1}$ 的三条更新）在正文与逐项读法里都标了「本笔记记号，原文没有编号公式」，没有把自拟形式写成作者公式。
+- Table 1（p8）27 个配对格中 Prime 20 格更高、7 格更低（GLM-5.2 8/9、Opus 5 6/9、GPT-5.6 Sol 6/9）；OOLONG 的 .900 vs .920 与 OBLIQ 的 .612 vs .646 与表一致。
+- Figure 5 图例的 95.5/95.4/78.3/25.7/8.6/5.8/30.2 与正文一致；Figure 6 的 DeepSeek 7.6(25/328) vs 1.2(6/498) 一致；Figure 7 的 Genesis 0.616/0.616/0.000/0.000、Figure 8 的 62.3/59.4、68.1/71.0 一致。
+- Factorio 的 7 天 Sonnet 5、24/196、advanced-circuit 71%、23.4M token、633 个一层子 agent、最多 7 个并发、5→1 重置与 §3.5/Figure 9 一致。
+- 前置知识把 RLM（[44]，arXiv:2512.24601）与 Continual Harness（[19]，arXiv:2605.09998）标为外部理论部件，没有写成作者贡献。
+
+**修正**：无。
+
+**仍无法确认**：ARC 的 30.2% 等外部值未回溯 [1][2] 原始报告；博客版 $H=(\rho,G,K,M)$ 未在本轮重新下载，沿用旧复核记录；PMPP-Hard/MazeBench/EmulatorBench 均无公开全文可核；compaction 触发阈值、refinement 自动回滚判据、heartbeat 停止条件原文未给。本轮 `doc_lint`：独立公式块 2、行内公式 21，无问题。

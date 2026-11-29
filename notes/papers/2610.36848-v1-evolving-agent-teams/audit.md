@@ -246,3 +246,64 @@ Flash-KMeans 是一个近期的手工优化版精确 K-Means（FlashAssign 把�
 - 原「案例：MLA decode 的演化轨迹」整节（含 V1–V10 表与五条细节）；
 - 原「局限与待确认问题」完整版（6 条）；
 - 原「与本仓库其他条目的关系」全文（正文保留压缩版）。
+
+## 2026-11-28 方法自足与公式复核
+
+**核对对象**：`/tmp/opencode/pdfs/2610.36848-v1-evolving-agent-teams.pdf`，17 页，609,291 B，sha256 `a2a15b5f0a0aa36797452a2413c59077b74cd3d5966fea6ea39711adbcad0a4d`（与 2026-11-02 阅读时一致）。
+
+**结论先说**：原文第 3 节（§3.1–§3.3，pp.3–6）**没有任何编号公式**，也没有任何独立公式环境。逐页文本扫描（全 17 页，检索 `=`/`≤`/`≥`/`≈`）只命中 $T=(R,\Pi,M)$、$T_{v+1}=(R,\Pi,M)$ 与实验图表里的数值，没有 Eq (1)、Eq (2) 之类。因此本次不存在「笔记公式与原文 Eq (n) 对不上」的问题；需要核对的是**笔记自己的形式化是否忠于原文散文**，以及符号是否用原文的字母。
+
+**逐项核对（页码为 PDF 页）**：
+
+| note.md 位置 | 内容 | 原文依据 | 结果 |
+| --- | --- | --- | --- |
+| 目标式 | $s^{\star}=\arg\max_{s\in\mathcal{P}}F(s)$ s.t. $C(s)$ | §3.1，p.3：「find a solution $s\in\mathcal{P}$ (an executable program) that maximizes a scoring function $F:\mathcal{P}\to\mathbb{R}$ while satisfying $C$」 | 结构一致；原文用 $F$/$C$，笔记原写 $\mathcal{F}$/$\mathcal{C}$，已改回；$s^{\star}$ 与谓词写法 $C(s)$ 已标为本笔记记号 |
+| 预算口径 | 「预算按 token 计」 | §3.1 写 finite token budget（p.3）；§4.2 与 Figure 3a 横轴是 weighted cost USD（p.7） | 已补一句说明两者不是同一个量，未改结论 |
+| 前置 ② 变异/选择式 | $x_i^{(g+1)}=\mathrm{mutate}(x_i^{(g)})$ + 保留前 $k$ | 原文无此式；§2（p.3）明写「no population and no crossover」 | 标为本笔记补充；同时写明本篇**没有**变异/选择算子，避免把「演化」误读成进化算法 |
+| 前置 ⑥ 几何平均式 | $\bigl(\prod_j t_{\mathrm{base},j}/t_{\mathrm{kernel},j}\bigr)^{1/N}$ | §4.1，p.6：「the geometric mean of $t_{\mathrm{base}}/t_{\mathrm{kernel}}$ across a set of workloads」 | 与文字定义一致，按定义写出，原文未编号 |
+| 两级循环式 | $T_{v+1}=\mathrm{Redesign}(\mathrm{Reflect}(\mathrm{Monitor}(T_v,K)))$，$K\leftarrow K\cup\mathrm{Records}(T_v)$ | §3.2，p.4 散文 + Figure 2 的五步与 `Next team $T_{v+1}=(R,\Pi,M)$` | 标为本笔记形式化；五个环节名、触发条件（团队跑完 / cron）、$K$ 的读写方向逐一对过 Figure 2 与 §3.2 |
+| 三轴举例 | V2/V6/V8/V10 各动了哪几轴 | §3.3 的四个方框，pp.5–6 | 已按方框逐项核对：V2 = R+Π+M（原文含 “Disciplinarian checks after every commit”）、V6 = R+Π、V8 = R+M、V10 = R+Π |
+| Table 3 计数 | 五类 5/6/5/3/3，共 22 | 附录 A，Table 3，p.14 | 逐行数过，一致；补了 `Focused Debugger`/`Fresh-Eyes Agent`/`Roofline Analyst` 三个例子 |
+| 0.602× 归属 | K-Search 在 §4.6/Table 2 的最好一次 | §4.6，p.9：同用 Opus 4.6 medium、同一 800 美元模型预算、各跑两次；Table 2 0.602/0.598 | 一致；补了「与 §4.2 的 0.74× 不可混用」的口径说明 |
+
+**新增的前置知识（6 条，均在 note.md 中标「本笔记补充（前置）」）**：① 多 agent 团队的基本形式（角色任务书 / 共享目录 / $T=(R,\Pi,M)$）；② 演化搜索的种群-变异-选择循环，并说明本篇不用它；③ K-Search 前作的「固定两角色 + 共演化世界模型」，并注明原文只有一句概括、世界模型的形式未展开；④ Meta-Harness 优化 harness 与本篇优化搜索过程的界限（引 §2 原句）；⑤ 经验写回结构的两条通路（learnings / evolution history，及 V7→V8 的反例）；⑥ 几何平均指标与 0.602× 的口径归属。
+
+**修正项**：
+
+1. 符号表把 $s$、$\mathcal{P}$、$F$、$C$ 标为「原文未定义」，实际 §3.1 全部有定义（只是原文没有符号表）——已改为「§3.1 定义」，并按原文改为 $F$、$C$。
+2. 笔记原用 $\mathcal{F}$、$\mathcal{C}$，与原文的 $F$、$C$ 不符——已统一；谓词形式 $C(s)$ 与 $s^{\star}$ 明确标为本笔记写法。
+3. 原「预算按 token 计」一句会与 §4.2 的美元口径冲突——补了口径提醒，未改任何数字。
+4. 删除「见 X 笔记」「沿用 X」式表述；跨篇对照集中到方法节末尾「延伸阅读」，并写明「不需要它也能读懂本节」。
+5. 补「三个可改的轴」落到实现时的形态（任务书文本 + 禁令 / spawn 与分支关系 / 谁写哪个文件），并加一段澄清「优化对象是组织结构，不是模型权重；各团队版本共用一个底座模型」。
+
+**补充背景而非原文内容**（读者引用时注意）：前置 ①②⑤ 的一般性描述、③ 中对 K-Search「内在世界模型」的定性（本篇只给名称，未给形式）、两级循环的 `Redesign(...)` 形式化、目标式的 $s^{\star}$ 记号。原文明确写出的只有：$T=(R,\Pi,M)$、三轴各自的例子、$K$ 的内容、无种群无交叉、supervisor 自己也是 Claude Code agent 且无预定义角色（§4.1 Implementation，p.7）。
+
+**仍无法确认**：K-Search 世界模型的具体形式（本篇未展开，未读前作）；「§4.2–§4.6 中 EAT 全用 Opus 4.6」这一点与固定四人团队基线用 Opus 4.7 的张力仍按原样保留（见上文「原文自身的表述张力」）。
+
+**检查**：`python3 -I skills/summarize-paper-methods/scripts/doc_lint.py notes/papers/2610.36848-v1-evolving-agent-teams/note.md` → 无问题（围栏成对、4 个公式块、96 个行内公式）。
+
+### 2026-11-28 独立审计（方法自足复核，第二轮）
+
+- **基准**：`/tmp/opencode/pdfs/2610.36848-v1-evolving-agent-teams.pdf`，17 页，sha256 `a2a15b5f0a0aa36797452a2413c59077b74cd3d5966fea6ea39711adbcad0a4d`（与首轮一致）。逐页读 §1–§5 与附录 A–D 的相关小节（Table 3、SMEM 案例、跨域与等预算消融）；§3 无编号公式这一结论按文本层全文复查。
+- **修正（3 项）**：
+  1. 前置 ④ 原写 Meta-Harness「让它改工具与上下文管线」。本篇 §2 只说 "optimizes the code surrounding a fixed LLM"、proposer 有历史候选源码/分数/轨迹的完整文件系统访问权，没有展开具体组件；已改为「改 harness 代码」，并注明本篇未展开。
+  2. 原写「同一时刻只有一个团队在跑」是推断。§2 只说 "sequential, diagnosis-driven adaptation"，§3.2 说 supervisor 在团队跑完或定时检查后设计下一版；已改为「团队版本按顺序推进（sequential adaptation），不同时维护多个团队版本」。
+  3. 符号表 $K$ 原写「只增不减」。§3.2 的原话是 "persists and grows across all team versions"，没有说从不删除；已改为「跨版本持久并增长」。
+- **确认无误**：§3.1 目标式、$T=(R,\Pi,M)$ 三轴、$T_{v+1}$ 的形式化与 Figure 2 五步、几何平均公式、0.602× 的 §4.6/Table 2 归属、Table 1 设置、Table 2/3/4 数字、四个任务的匹配预算与加预算结果、FA4 的 ext 分布低于 1.0。未改结果数字。
+- **仍无法确认**：K-Search 世界模型的具体形式；§1 的 55% 与 §4.5 的 0.31× 的矛盾；固定四人团队 Opus 4.7 与 EAT Opus 4.6 的同模型声明。
+- **Lint**：`doc_lint.py` 通过（4 个公式块、94 个行内公式，0 问题）。
+
+## 2026-11-29 第三轮独立审计
+
+- **基准**：arXiv:2610.36848v1，17 页，sha256 `a2a15b5f0a0aa36797452a2413c59077b74cd3d5966fea6ea39711adbcad0a4d`；本轮重抽 p1–p2、p6–p9（§3–§4.6）、p14（Table 3）、p17（附录 D）。
+- **确认（页/式号）**：
+  - 原文无编号公式、无 Algorithm（§3.1 只有散文）；笔记的几何平均公式按 §4.1 p6 的文字定义写出，未冒充原文编号。
+  - 0.602× 的归属：§4.6/Table 2 p9 的 K-SEARCH 最好一次（run1 0.602、run2 0.598），同为 Opus 4.6、$800、47 个 workload；与 §4.2 的 EAT 0.74× 不同场。
+  - Table 1 p6、Table 2 p9、Table 3 p14（22 个角色 5/6/5/3/3）、Figure 3a p7、§4.3 的 2.2→4.06/1.56、§4.5 的 0.31/0.28、§4.7 的 3.01/3.44/3.32/62.1 vs 55.3、附录 D 的 1.047/1.056/1.083/509 均与笔记一致。
+  - “no population and no crossover” 原文 §2 p2 明确；笔记未写成种群/交叉。
+- **修正**：
+  1. 结果第 6 条原把附录 D 的 MoE 对照称为「等时长」并把 200 美元一行当成同场比较；按 Table 4（p17）改为「同为 20 小时窗口，同花 200 美元时 solo 1.047×、团队 1.056×；团队继续花到 509 美元才到 1.083×」，并补作者同时指出的「solo 20 小时只花到 200 美元、团队约 8 小时到 200 美元」；边界段的同一条也补了这个时间差。
+  2. 前置第 6 条给 0.74× 补注：§4.2 正文一处写 0.75×，Figure 3a/Figure 6 标 0.74×。
+- **仍无法确认**：MI350X 的 “mean of five re-measurements” 是否算术平均（笔记按算术平均读，原文未写口径）；RoboDojo 与榜单的可比性；§1 的 55% 与 §4.5 的 0.31× 为何不一致（原文自身问题）。
+- **校验**：`doc_lint.py` 通过（独立公式块 4、行内公式 94、0 问题）。
+

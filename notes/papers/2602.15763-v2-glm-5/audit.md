@@ -249,3 +249,62 @@
 ### 旧版架构与 token 预算
 
 - **架构与预算**（§2.1、§2.3）：总参数 355B→744B、激活 32B→40B、专家 160→256、层数减少（正文写 80，Table 10 相加为 78）、head 96→64；预训练 27T（18T 通用 + 9T 代码／推理）+ mid-training 约 1.55T（32K 1T、128K 500B、200K 50B）= **28.5T token**；DSA 适配另加 20B。
+
+## 2026-11-28 方法自足与公式复核
+
+**基准**：`/tmp/opencode/pdfs/2602.15763-v2-glm-5.pdf`，40 页，sha256 `e20742ff36e08dc361de6973f7f72ad38e107edf8fd92d2a777a8428fc9b8f0e`，与 2026-11-03 首轮下载的 v2 一致（字节数 6,177,650 与 sha256 均对上）。
+
+**核对方式**：`pymupdf` 抽全文文本 + 逐页目视 p4–p8、p11–p17、p36–p37；公式按渲染页的上下标与分段式核对，未凭记忆。仅改 `note.md` 的「方法」节（另在「问题」的前提背景与「核心想法」第 2 条各改一句衔接），「主要结果」「边界与局限」的数字与结论未动。
+
+**逐条核对与修正**：
+
+1. **Eq (1) 的 $r_{i,t}$（p11–12）**：旧版符号表写「原文未单独定义；按上下文与式 (3) 理解为 $\pi_\theta/\pi_{\text{rollout}}$」，**这是错的**。p12 明确定义 $r_{i,t}=\pi^{\text{train}}_{\theta}(y_{i,t}|x,y_{i,<t})/\pi^{\text{train}}_{\theta_{\text{old}}}(\cdot)$，即训练引擎上的新旧比，与 Eq (4) 的 rollout 分母不同。已改正，并补上同页的组归一化优势 $\hat A_{i,t}=(R_i-\operatorname{mean}(R_{1..G}))/\operatorname{std}(R_{1..G})$。
+2. **$\rho_{i,t}$ 与 pop（p11–12）**：补 $\rho$ 的显式定义（分子 $\pi^{\text{train}}_{\theta_{\text{old}}}$、分母 $\pi^{\text{infer}}_{\theta_{\text{old}}}$，两者同权重不同引擎）与 pop 的分段式；确认区间是**闭区间** $[1/\beta,\beta]$，且区间内返回 $\rho$ **本身**（不是返回 1），区间外置 0（不是丢整条回复）。原文该分段式未编号，笔记按「Eq (1) 下方」标。
+3. **超参位置（p12）**：β=2、ε_low=0.2、ε_high=0.28 与「entirely on-policy、group size 32、batch size 32」在同一段，已把页码标进符号表与正文；确认 ε_low<ε_high 的不对称原文未解释。
+4. **Eq (2)（p14）**：公式本身与旧版一致；补两点——(i) 原文是「replace the advantage term in Eq. 1」，即 pop、$r_{i,t}$、clip 全部保留，只换 $\hat A$；(ii) 分母是当前 $\pi^{\text{train}}_\theta$（无 old 下标），教师走推理引擎、学生走训练引擎，原文把迁到训练引擎 MQA 列为待办。
+5. **Eq (3)–(5)（p17）**：拆成三块并标号；Eq (4) 原文写 $\exp(\log\pi_\theta-\log\pi_{\text{rollout}})$，旧版写成商的形式（等价但非原式），已改回 exp 形式；Eq (5) 确认是**严格**不等号 $1-\epsilon_\ell<x<1+\epsilon_h$，边界值也置 0，且是「entirely masked from gradient computation」而非裁剪到边界。补一句 §4.1 未编号的组相对目标（奖励减组均值、只算模型生成 token）作为 Eq (3) 的前置。
+6. **DSA 小节扩写**：原文 p5–6、p12、p36 的适配流程（1000 步 warm-up → 20B 联合训练、每步 14×202,752、lr 5e-3→2e-4 与 1e-5）、两种失败模式、Table 3 与 Table 6 的数字均按原文；indexer 的打分结构取自 DeepSeek-V3.2 的 Eq (1)（query 分头、key 共享、ReLU、softmax 前 top-k），只给结构、未搬 V3.2 全文公式。未在原文找到 GLM-5 自身 warm-up 是否冻结主干的明确表述，正文已注明「冻结主干」来自 §2.1.2 小规模实验的 standard DSA recipe。
+7. **符号表**：新增 $R_i$、$n_h/d_h$、$d_c$、$c^{KV}_t/k^R_t$、$H^I$、$s_{t,j}$、$\mathcal S_t$、$h_t$；把 $\rho$、$\beta/\epsilon$、$r_{i,t}$、$r_t(\theta)$ 的含义与页码对齐；为控制篇幅合并了几行同源符号（$x/\mathcal D$、$T/K$、两个引擎旧策略、train/infer 与 $\beta/\epsilon$）。$W$ 行补 $W^{DKV},W^{KR}$ 并注明 Muon Split 只作用于前三个。
+8. **新增「前置知识」7 条**（MLA 的 576 维 latent 与解耦 RoPE、MLA 的 MHA/MQA 双形态与 head dim 对解码的影响、Muon+Newton–Schulz 与按 head 拆分、DSA indexer+top-k、GRPO+IcePop、MTP 接受长度、异步 RL 陈旧度），每条标「本笔记补充（前置）」；其中 3 条给了公式块（MLA latent、indexer 打分、GRPO 优势+clip+KL）。这些是背景，不是本篇贡献。
+9. **文风与小修**：「核心想法」第 2 条「token 整段 mask 掉」改为「该 token 从梯度里整个 mask 掉」（避免读成丢整条轨迹）；「问题」小节「需要先补这两块」改为指向本节前置知识。
+10. **篇幅**：方法节 97–315 行（219 行），未超 220 行上限。`doc_lint.py` 通过（9 个公式块、141 个行内公式、无问题）。
+
+**仍是补充背景而非原文的点**：MLA 的 512+64 拆分、Newton–Schulz 的极分解解释、「整块正交化使 head 共用奇异值尺度」的直觉、indexer 的 ReLU 与 key 共享细节、GRPO 的 KL 形式——均为前作标准表述，已在条目内标注。
+
+**未能确认**：① Eq (3) 的 $\epsilon_\ell,\epsilon_h$ 数值原文未给（p17 只说 clipping hyperparameters）；② $\rho$ 的分母是 rollout 时记录的 log-prob 还是推理引擎重算，原文未说明（正文只写「推理引擎给出的概率」）；③ GLM-5 自身 DSA warm-up 是否冻结主干，原文未明说（仅小规模实验写明）；④ 正文 "head dimension 192→256" 与 Table 10 的 QK 192／V 256 仍未对齐，保持原有「口径提示」。
+
+## 2026-11-28 独立公式与前置知识审计（复核对前一节）
+
+- **基准**：`/tmp/opencode/pdfs/2602.15763-v2-glm-5.pdf`，40 页，sha256 `e20742ff36e08dc3…`（与上节一致）。逐页读 p11–12（Eq 1、pop、ρ/r）、p14（Eq 2）、p17（Eq 3–5），公式按渲染页核对上下标与分段式。
+- **公式确认**：Eq (1) 的采样侧 $\pi^{\text{infer}}_{\theta_{\text{old}}}$、$\rho_{i,t}=\pi^{\text{train}}_{\theta_{\text{old}}}/\pi^{\text{infer}}_{\theta_{\text{old}}}$、$r_{i,t}=\pi^{\text{train}}_{\theta}/\pi^{\text{train}}_{\theta_{\text{old}}}$（分母是训练引擎旧策略）、$\hat A_{i,t}$ 的组归一化、pop 的闭区间 $[1/\beta,\beta]$ 返回 $\rho$ 本身/区间外置 0、Eq (2) 教师（推理引擎）在分子/学生（训练引擎）在分母、Eq (3)–(5) 的门控与严格不等式 $1-\epsilon_\ell<x<1+\epsilon_h$ 均一致。
+- **修正**：① 前置知识第 5 条「标准 PPO 的 clip 是对称的单侧 $\epsilon$」易误读；改为「对称区间 $[1-\epsilon,1+\epsilon]$（$\min$ 按 advantage 符号选一侧生效）」。② token 预算逐项相加为 28.55T，正文写 28.5T；把「一致」改为「基本一致（正文取 28.5T，逐项相加 28.55T）」。
+- **前置知识**：MLA 的 512+64 latent、MHA/MQA 双形态、Muon+NS、DSA indexer（V3.2 Eq 1 的分头 query/共享 key/ReLU）、GRPO+IcePop、MTP 接受长度、异步 RL 陈旧度均对前作原文；均标为前置/前作。
+- **仍无法确认**：$\epsilon_\ell,\epsilon_h$ 数值；$\rho$ 的分母是 rollout 记录值还是推理引擎重算；GLM-5 自身 warm-up 是否冻结主干。
+- **doc_lint**：`python3 -I skills/summarize-paper-methods/scripts/doc_lint.py notes/papers/2602.15763-v2-glm-5/note.md` → 无问题（9 个公式块，142 个行内公式）。
+
+## 2026-11-29 第三轮独立审计
+
+**基准**：arXiv:2602.15763v2（40 页），PDF sha256 `e20742ff36e08dc361de6973f7f72ad38e107edf8fd92d2a777a8428fc9b8f0e`。重新打开 PDF，不复用前两轮结论。
+
+**范围**：Eq (1)–(5) 全部 `math` 块与关键行内公式、符号表、前置知识 1–7、Table 1 / 2 / 3 / 6 / 7 / 10、§4.2.4 与 §5。
+
+**逐项核对**：
+
+- Eq (1) p11：$-\mathbb{E}[1/G\sum_i1/|y_i|\sum_t\mathrm{pop}(\rho_{i,t},1/\beta,\beta)\min(r\hat A,\mathrm{clip}(r,1-\epsilon_{\text{low}},1+\epsilon_{\text{high}})\hat A)]$；$\rho=\pi^{\text{train}}_{\theta_{\text{old}}}/\pi^{\text{infer}}_{\theta_{\text{old}}}$、$r=\pi^{\text{train}}_\theta/\pi^{\text{train}}_{\theta_{\text{old}}}$。
+- pop p12：区间内返回 $\rho$ 本身、区间外 0、闭区间 $[1/\beta,\beta]$；$\beta=2$、$\epsilon_{\text{low}}=0.2$、$\epsilon_{\text{high}}=0.28$、group 32、batch 32。
+- Eq (2) p14：$\hat A=\mathrm{sg}[\log(\pi^{\text{infer}}_{\theta_{\text{teacher}}}/\pi^{\text{train}}_\theta)]$；group 1、batch 1024。
+- Eq (3)–(5) p17：$\mathbb{E}[f(r_t(\theta),\epsilon_\ell,\epsilon_h)\hat A_t\log\pi_\theta]$、$r_t=\exp(\log\pi_\theta-\log\pi_{\text{rollout}})$、$f$ 的严格不等式 $1-\epsilon_\ell<x<1+\epsilon_h$。
+- Table 1：MLA 48.9 / 33.5、MLA+Muon Split 51.8 / 36.7、GQA-8 53.3 / 38.5、MLA-256 62.0 / 51.3 vs 62.5 / 51.8。
+- Table 2：2.55 vs 2.76。Table 3：MQ/MV/SQuAD/HotpotQA = 100/100、95.5→97.0、79.7→86.0、66.3→63.0。
+- Table 6：16K +0.86、32K +0.49、64K +1.72、128K −0.35。
+- Table 7：12 行的 GLM-5 / 4.7 / K2.5 / Claude / Gemini / GPT 数值。
+- Table 10：744B / 40B、3 dense + 75 MoE、1 MTP、hidden 6144、96→64 heads、QK 192 / V 256、Q LoRA 2048 / KV LoRA 512、indexer 32×128。
+- §4.2.4：keep-recent $k=5$ 55.3→62.0、再叠 discard-all $T=32$k → 75.9。
+- §5：token 18+9+1+0.5+0.05=28.55T；国产芯片 Ascend 案例。
+
+**修正**：
+
+1. **符号表补 $k_t^C$**：前置 1 的 $k_t^C=W^{UK}c_t^{KV}$ 原未定义；已把 $d_c$ 行改为同时列出 $c^{KV}_t,k^{C}_t,k^{R}_t$。原行把「576=512+64」标到 p4，p4 只给 576，拆分是按 DeepSeek MLA 记法补的，已改注。
+2. **层数口径**：正文 80 与 Table 10 的 3+75=78（含 MTP 79）原写「差 2 层」，与同句括号里的 79 自相矛盾；已改为「与 80 差 2 层（计入 MTP 则差 1 层）」。
+
+**仍无法确认**：$\epsilon_\ell,\epsilon_h$ 数值；$\rho$ 的分母是 rollout 记录值还是推理引擎重算；GLM-5 自身 warm-up 是否冻结主干。

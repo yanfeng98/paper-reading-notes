@@ -301,3 +301,38 @@ Self-HPO 的价值不在于「又一个 harness 自进化框架」，而在于�
 - 原「局限与待确认问题」完整版（作者讨论 + 8 条读者判断 + 5 个待确认问题）；
 - 原「与本仓库其他条目的关系」完整版（正文只保留 Self-Harness / AHE / RRSI / HarnessPro 四条咬合点）；
 - 原「一句话总结」。
+
+## 2026-11-28 方法自足与公式复核
+
+- **版本凭据**：arXiv:2610.22791v1，PDF 24 页，5,097,920 B，sha256 `801a3a12aca529978cd8c80042177f8c4787f8067b034f50f5cc713dcf0356ba`；本轮用 pymupdf 重新打开同一文件核对页数与文本。
+- **核对范围**：§2.1 问题定义（p3）、§2.2 H-step（p3）、§2.3 P-step（p4）、Algorithm 1（p4）、Appendix A（p16）、Appendix D 的 harness 搜索空间与 proposer prompt（p18–19）、Appendix E 的 H2 案例边界（p21）。逐条对照的编号公式只有 Eq (1)（p3）与 Eq (2)（p16）；全文检索 `(n)` 形式的编号公式也仅这两条。
+- **公式核对结果**：Eq (1) 的 $\mathbb{E}_{x\sim\mathcal{D}}\mathbb{E}_{\tau\sim\pi_{H,P}(\cdot\mid x)}[y(x,\tau)]$ 与原文一致；Eq (2) 的负号、$\mathcal{A}(\tau_i)$ 求和范围、$|\mathcal{A}(\tau_i)|$ 归一化、$\min$ 内两项、$\operatorname{clip}(\rho,1-\varepsilon_{\mathrm{low}},1+\varepsilon_{\mathrm{high}})$ 与 $\varepsilon_{\mathrm{low}}=0.2,\varepsilon_{\mathrm{high}}=0.28$ 均与原文一致。未发现公式错误，故未改公式，只补了前置说明。
+- **新增前置知识**：在符号表后新增 `### 前置知识：读懂本节所需的背景`，含 ①HPO 搜索空间/候选评估/选择；②agent harness 的定义、mini-SWE-agent 的 ReAct 循环与「搜 harness 配置」的实际对象；③RL 的期望奖励目标与「最优 harness 随 policy 移动」；④Self-Harness 的 self-proposer 与 held-in/held-out 接受门，以及它与 Self-HPO 的一句话差别；⑤AHE/RRSI/HarnessPro 的定位；⑥用「换任务」而非「约束搜索」应对过拟合的理由。其中 ①③ 各有一个 `math` 块和「逐项读法」。
+- **符号表补充**：新增前置符号 $c,\mathcal{C},\mathcal{V},J_H(\theta),\pi_{H,\theta}$，均标「（前置）」；原表已有符号未改。前置 ① 还明确区分了 hyperparameter optimization 与本篇框架名 Harness-Policy Optimization 的同名缩写。
+- **修正项**：数据流伪代码的 $H_{t+1}$ 选择从「$S_t$ 上分数最高的候选」改为「含当前 $H_t$ 在内的最高分 harness」，与 Algorithm 1 第 3 行 `vbest ← v0, Ht+1 ← Ht` 及第 7–8 行的贪心更新一致。P-step 补了一句 GRPO 的组内相对优势说明（原文只给名称与 $\hat A_i$，未展开），标为通用解释。其余机制表述未改。
+- **关键事实复核**：Self-HPO 的 H-step 冻结 policy 权重，P-step 用 GRPO+BAR 更新 policy 权重（§2.3，p4；Appendix A，p16），因此它确实改 policy，与 Self-Harness 全程冻结 policy 不同；H-step 只在 $S_t$ 上按分数贪心选 $H_{t+1}$（Algorithm 1，p4），原文没有 held-out 选择门（全文 `held-out`/`heldout` 0 次）；$S_{t+1}$ 由上一轮 P-step 中「任何 rollout 都未解出」的任务组成（§2.2，p3；Appendix A，p16）。与 RRSI 的差别保留为「换任务 vs 正则约束搜索」，本轮未改结论。
+- **背景 vs 原文**：①的通用 HPO 记号、②对 harness 软件层的展开、③的 $J_H(\theta)$ 写法、④Self-Harness 的接受门细节、⑤三家方法的定位、⑥过拟合机制解释，均为本笔记补充的背景，不是本篇原文贡献；原文只提供 §2.2/§2.3/Appendix D 的定义与流程。标记均写在对应段落末尾。
+- **检查**：`python3 -I skills/summarize-paper-methods/scripts/doc_lint.py notes/papers/2610.22791-v1-self-hpo/note.md` 通过（0 问题）；方法节 174 行，未改动「主要结果」「边界与局限」的事实、数字与结论，未改「阅读日期」行。
+
+## 2026-11-28 独立审计（方法自足版）
+
+- **基准**：`/tmp/opencode/pdfs/2610.22791-v1-self-hpo.pdf`，24 页，5,097,920 B，sha256 `801a3a12aca529978cd8c80042177f8c4787f8067b034f50f5cc713dcf0356ba`（与上节记录一致）。
+- **核对范围**：Eq (1) p3、§2.2 p3、§2.3 p4、Algorithm 1 p4、Eq (2) 与 Appendix A p16、Appendix D p18–19、Appendix E p21–24、Table 1 p5、Table 3 p7。
+- **确认**：Eq (1) 的双层期望与 $y\in\{0,1\}$ 一致；Eq (2) 的负号、$\mathcal A(\tau_i)$ 求和、$|\mathcal A(\tau_i)|$ 归一化、$\min$ 两项、$\varepsilon_{\mathrm{low}}=0.2$ / $\varepsilon_{\mathrm{high}}=0.28$ 与原文一致；Algorithm 1 的 $v_0$/$T_0$ 初始化、$K$ 次「在当前最好 harness 上提议」、$S_{t+1}$ 由从未解出任务组成，与原文一致；Self-HPO 的 P-step 确实更新 policy，Self-Harness 不改 policy；Table 1 主结果数字未改。
+- **修正**：
+  1. Algorithm 1 转写前写「下面三段」但实际列 6 步，改为「H-step、P-step 与换集/停止三块（下面 6 步）」。
+  2. 前置④ Self-Harness 的接受门原写「只有验收不退化才接受」，实际是「两侧都不降且至少一侧升高」，补全。
+- **仍无法确认**：hard set 的规模与可修比例（原文未给）；训练集是否做去重/污染检查（原文未说明）。
+- **doc_lint**：通过（独立公式块 4、行内公式 117、0 问题）。
+
+## 2026-11-29 第三轮独立审计
+
+- **基准**：arXiv:2610.22791v1，24 页，sha256 `801a3a12aca529978cd8c80042177f8c4787f8067b034f50f5cc713dcf0356ba`；本轮重抽 p3–p7（§2–§3）、p16–p18（附录 A–D）。
+- **确认（页/式号）**：
+  - Eq (1) p3 与笔记一致；Eq (2) p16 的 clip 上下界 $1-\varepsilon_{\mathrm{low}}$/$1+\varepsilon_{\mathrm{high}}$、$\mathcal A(\tau_i)$ 归一化、无 KL 项，均与原文一致。
+  - Algorithm 1 p4 的 12 行与笔记 6 步对应；关键是第 5 行 `ProposeHarness(H_{t+1},P_t,E)` 里的 $H_{t+1}$ 是搜索中当前最好（笔记已解释并引本文件前轮记录）。
+  - Table 1 p5、Table 2 p6（67.2/70.5/70.1/69.5）、Table 3 p6（61.0/64.5/64.4/69.5）、Table 4 p17（DeepSeek-V3.2 70.0、Gemini 3 Pro 69.6、Haiku 4.5 66.6）均一致；全文 `limitation` 检索为 0 次。
+- **修正**：无。
+- **仍无法确认**：hard set 的规模与可修比例；训练集是否做去重/污染检查。同上轮。
+- **校验**：`doc_lint.py` 通过（独立公式块 4、行内公式 117、0 问题）。
+

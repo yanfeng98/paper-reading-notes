@@ -432,3 +432,56 @@ Figure 8 左（Putnam-200 Pass@8，最小工具、有限采样）：V4-Flash-Max
 - 原「局限与待确认」完整版（作者明确讨论 3 条 + 本笔记补充判断 7 条）；
 - 原「与本仓库其他条目的关系」完整版（7 条）；
 - 原「一句话取舍」与「附：一页速查」。
+
+## 2026-11-28 方法自足与公式复核
+
+**基准与凭据**：`/tmp/opencode/pdfs/deepseek-v4.pdf`，58 页，sha256 `55b2d72f772ac00de2e470b3ee08443c648d971c7f57c52d6202895665e5978d`（即 arXiv:2606.19348v1）。本次用 pymupdf 逐页读文本层（矢量文本），重点核对 p6–p14 的 §2 与 p28–p34 的 §5；未重新渲染整页图片，公式变量、上下标、系数与顺序均按文本层逐项对读。
+
+**本次改动（只动 `note.md` 的方法节，另在「核心结论」「核心想法」补了三处衔接）**：
+
+1. **新增 `### 前置知识：读懂本节所需的背景`**（符号表之后，7 条）：MLA 的低秩 KV 与解耦 RoPE；V3.2 DSA 的 lightning indexer + token 级 top-k 与「每 token 一份 KV」的成本；mHC 的残差混合（$n_{\mathrm{hc}}=4$、Sinkhorn 20 步，前作 Xie et al., 2026，V4 采用）；DeepSeekMoE 的共享 + 路由专家与无辅助损失均衡（含 V4 的 `Sqrt(Softplus)` 改动）；FP8/FP4 与 per-block scaling；多教师 OPD 与 GRPO 的区别；CSA/HCA 是本文贡献而不是前作。每条标「本笔记补充（前置）」，共 3 个公式块。
+2. **mHC 归属改正**：`核心结论`、`核心想法`、方法 §2 标题与正文、`与已有做法的区别`表均改为「前作 mHC，V4 采用/沿用」；§2 明确「动机、理论性质与消融属于前作」，只复述 V4 里的用法与超参。
+3. **公式补齐/校正**（页码为 arXiv v1 文本层）：
+   - mHC：把原文 Eq (2)–(8) 合并为一个块，补 Birkhoff 定义 Eq (2)、动态参数化 Eq (3)–(5) 的 $\alpha\cdot(\hat XW)+S$ 语序、Eq (6)–(8) 的 Sigmoid/Sinkhorn；把 $B_l$ 的维度从原文的 $n\times n$ 改写为 $n_{\mathrm{hc}}\times n_{\mathrm{hc}}$，避免与序列长度 $n$、Muon 的 $n$ 混淆（p7–p8）。
+   - CSA：补 Eq (9)–(10) 的 $C^a,C^b,Z^a,Z^b$ 投影；Eq (11)–(12) 保留并补 $i=0$ 的负无穷/零填充；Eq (13)–(17) 合并为 indexer query 投影、$\mathrm{ReLU}$ 点积打分、top-k 集合三式；Eq (18)–(19) 补核心注意力输出；Eq (27) 补 attention sink 的 softmax 分母（p9–p13）。
+   - HCA：补 Eq (20)–(21) 的 $C,Z$ 投影；Eq (22)–(23) 保留；Eq (24)–(26) 补 query 低秩投影与核心注意力；明确全局压缩分支 + 最近 $n_{\mathrm{win}}$ 个未压缩 KV 的滑窗分支（p11–p12）。
+   - FP4：补 §5.2.1 的 MXFP4 量化/反量化式（$1\times32$ tile 的 scale、FP4→FP8 无损条件、$128\times128$ FP8 块），并明确「V4 的 KV 不是 FP4，KV 是 BF16 RoPE 维 + FP8 其余维；FP4 只用于 MoE 专家权重与 CSA indexer 的 QK 路径」（p13、p33）。
+   - Muon：补 Eq (28) 的 Newton-Schulz 单步迭代式与 $M_0=M/\|M\|_F$（p14）。
+   - OPD：Eq (29) 保留，补「没有 reward/advantage 项，$w_i$ 是教师权重」，并说明与 GRPO 的区别（p32）。
+4. **符号表补齐**：新增 $H,n$、$H^I,q^I,k^I$（前作 DSA）、$u_t,e_i,E_i,b_i,N_r,K_r$、$W^{a/b}_{KV},W^{a/b}_Z$、$B^a,B^b$ 维度、$c_I$、$W^{DQ},W^{IUQ},W^w$、$d_c$、$q_{t,i},W^{UQ},o_{t,i},\hat o_t$、$z'_h$、mHC 动态参数化符号；修正 $\eta$ 一行——原文 §4.2.2 实际给了峰值学习率 2.7e-4（Flash）/2.0e-4（Pro），旧表写「原文未给 $\eta$」是错的。
+5. **其他修正**：
+   - §1 的数据流改为「CSA/HCA 与 MoE 两个子层，每个子层由 mHC 的 pre/post mixing 包裹、子层之间做 residual mixing」（按 Figure 2，p6；旧写法把 mHC 只放在注意力与 MoE 之间）。
+   - §6 与前置知识里「MLA 不物化 K 所以套不上 QK-Norm」改为「本笔记对照两篇论文的理解」，因为 V4 原文只说自己的架构允许直接 RMSNorm、因此不用 QK-Clip，没有展开 K2 的动机（p14）。
+   - 方法节末尾新增 `### 延伸阅读`，集中放 V3.2、前作 mHC、V4.1-Flash 三条跨篇链接；明确 V4.1 的 CED/CSA2/FP4 主 KV 是后继版本，不是本篇的 CSA/HCA。
+6. **长度与 lint**：方法节 217 行（含符号表与前置），`python3 -I skills/summarize-paper-methods/scripts/doc_lint.py notes/papers/deepseek-v4/note.md` 通过，无问题。
+
+**明确属于补充背景、不是原文内容的**：MLA 公式与「每 token 一份 KV」的解释；V3.2 DSA 的 indexer 公式与 token 级 top-k=2048；DeepSeekMoE 的 affinity/门控式与 $b_i$ 符号更新规则（本篇只给 bias 更新速度 0.001）；FP8/FP4 的通用 per-block scaling 式；GRPO 的组内归一化 advantage；mHC 的 $B_l$ 谱范数解释（原文只给现象与双随机约束的稳定性结论）；«MLA 不物化 K 导致 K2 用 QK-Clip» 的因果说明。
+
+**仍无法确认/原文未给**：
+- KV 的 FP8 存储没有给 block size、scale 规则或量化误差指标；只给了「RoPE 维 BF16、其余维 FP8、约减半」。
+- CSA/HCA 的交替比例原文只说 "interleaved manner"，没有给具体层号模式；Flash 前两层是纯 SWA、Pro 前两层是 HCA，之后交替。
+- mHC 的 $\alpha$ 只说初始化为小值，没有给具体初值；$n_{\mathrm{hc}}=4$、$t_{\max}=20$ 是 V4 的配置。
+- 「indexer key 用与 $C^{\mathrm{Comp}}$ 相同的压缩操作」原文如此，但没有逐项说明是否复用同一组 $Z$ 权重；本笔记按原文措辞写「相同的压缩操作」，没有推断权重共享。
+- 1M 的确切 token 数原文未定义；笔记里的 262,144 / 8192 按 $2^{20}$ 计算，若按 $10^6$ 则分别是 250,000 / 7,812。
+- FP4 QAT 的公式是本笔记对 §5.2.1 散文的记号化，原文没有编号公式；「无损」以原文给出的指数位条件为准。
+
+## 2026-11-28 独立公式与前置知识审计（复核对前一节）
+
+- **基准**：`/tmp/opencode/pdfs/deepseek-v4.pdf`，58 页，sha256 `55b2d72f772ac00d…`（与上节一致）。逐页读 p7（Eq 1）、p8（Eq 2–8）、p10（Eq 9–17）、p11（Eq 18–19）、p12（Eq 20–26）、p13（Eq 27）、p14（Eq 28）、p32（Eq 29）。
+- **公式确认**：Eq (1) 的 HC 更新；Eq (2) 的 Birkhoff 行/列和与 $M\ge0$；Eq (3)–(5) 的 $\alpha\cdot(\hat XW)+S$ 语序；Eq (6)–(7) 的 $\sigma$ 与 $2\sigma$；Eq (8) 的 $T_r(T_c(\cdot))$；Eq (9)–(12) 的 CSA 两条 KV、位置 bias、$i=0$ 的 $-\infty$/0 填充；Eq (13)–(17) 的 indexer query 低秩投影、$s<\lfloor t/m\rfloor$、top-k 作用在 compressed entry；Eq (18)–(19) 的核心注意力；Eq (20)–(26) 的 HCA；Eq (27) 的 attention sink 分母；Eq (28) 的 NS 单步与前后 8/2 步系数；Eq (29) 的 reverse KL 均一致。
+- **重点确认**：V4 的 KV 不是 FP4（RoPE 维 BF16、其余 FP8；FP4 仅在 MoE 专家权重与 CSA indexer 的 QK 路径）；top-k 作用在 compressed entry 上，不是原始 token。
+- **修正**：给 HC 更新式补「原文 Eq 1」标号，便于与后续 Eq 2–8 对应。
+- **前置知识**：MLA、V3.2 DSA、mHC（前作 Xie et al., 2026）、DeepSeekMoE、FP8/FP4、GRPO、Muon 均标为前作/通用背景；CSA/HCA 明标本文贡献。
+- **仍无法确认**：CSA/HCA 的交替比例；mHC 的 $\alpha$ 初值；FP8 存储的 block size/scale 规则。
+- **doc_lint**：`python3 -I skills/summarize-paper-methods/scripts/doc_lint.py notes/papers/deepseek-v4/note.md` → 无问题（13 个公式块，280 个行内公式）。
+
+## 2026-11-29 第三轮独立审计
+
+- **基准**：`/tmp/opencode/pdfs/deepseek-v4.pdf`，58 页，4,713,349 B，sha256 `55b2d72f772ac00de2e470b3ee08443c648d971c7f57c52d6202895665e5978d`（与 arXiv v1 记录一致）。本轮重新抽取 §2.2–§2.4、§3.4、§4.2、§5.1–§5.2 与 Eq (1)–(29) 的文本，逐条核对当前 `note.md`。
+- **确认**：Eq (1)–(29) 与原文逐符号一致：Eq (1) $X_{l+1}=B_lX_l+C_lF_l(A_lX_l)$；Eq (2) Birkhoff 多面体；Eq (3)–(7) 动态参数化与 Sigmoid；Eq (8) Sinkhorn；Eq (9)(10) CSA 两条 KV 与压缩权重；Eq (11)(12) 压缩与重叠；Eq (13)–(17) indexer 与 top-k；Eq (18)(19) 共享 KV MQA；Eq (20)–(23) HCA；Eq (24)–(26) HCA 的 query 与核心注意力；Eq (27) attention sink；Eq (28) Newton–Schulz；Eq (29) OPD。**V4 的 KV 不是 FP4**：§2.3.4/§5.2.1 明确 RoPE 维 BF16、其余维 FP8，FP4 只用于 MoE 权重与 CSA indexer 的 QK 路径，note 已如此写。
+- **修正**：
+  1. **架构表的出处**：原写「下表摘录原文 Table 1 的架构与参数行」。Table 1（p28）只有 Architecture、激活/总参数与 benchmark 行；层数、hidden、前两层注意力、专家数与预训练 token 来自 §4.2.1/§1。已改为「汇总原文 §4.2.1 的模型配置与 Table 1 的参数行」并注明 Table 1 的实际范围。
+  2. **符号表补漏**：DSA 前置公式里的头权重 $w^I_{t,j}$ 原先只在公式中出现，已补进 $H^I,q^I_{t,j},w^I_{t,j},k^I_s$ 行；MoE 前置公式的共享专家 $E_{\mathrm{shared}}$ 原先未在表中，已补进 $u_t,e_i,E_i,E_{\mathrm{shared}},b_i,N_r,K_r$ 行。
+  3. **量化公式的符号**：FP8/FP4 前置公式使用 $B$（量化块）与 $q_{\max}$（最大整数码）但正文未定义，已在逐项读法中补「$B$ 是一个量化块，$q_{\max}$ 是该格式能表示的最大整数码」。
+- **未修/仍无法确认**：Figure 10 的 HLE 读数（Pro 7.8@0.6k、34.7@35k、37.9@53k）沿用上一轮的矢量 marker + 刻度中心定标，本轮只核对 note 的转写，未重新测量；原文未给硬件型号/GPU 数/训练时长，也未给方差或多种子。
+- **覆盖度**：A（表/数字）复核 Table 1/6/7 的相关行与 12/22 行计数；B（机制）复核 Eq (1)–(29) 的公式与 mHC/CSA/HCA/Muon/OPD 的流程；C（引用）复核 Eq 页码与 Table 1 的出处；D（措辞）复核「前作 mHC」「KV 不是 FP4」「CSA/HCA 是本篇贡献」；E（图）本轮未重测 Figure 2/3/9/10；F（读图）未重做；G（遗漏）复核前置知识七条与符号表；H（一致性）复核「Table 1」引用与符号同名异义；I（方法自足）复核 Eq (1)–(29) 的覆盖与前置公式。

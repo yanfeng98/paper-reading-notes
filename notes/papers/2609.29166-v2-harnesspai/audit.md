@@ -254,3 +254,48 @@ DreamZero 在 Task 上的 9.6% 几乎全部来自 task1（cream cheese→alphabe
 2. **LIBERO / LIBERO-PRO 的 50-seed 评测包含 15 个用于进化程序的 dev seed**。§5.1 明确写 "the 50-seed evaluation includes the 15 seeds used for program evolution and 35 additional evaluation seeds"；这不是完全 held-out，98.1/96.5 比完全 held-out 的口径更乐观。
 3. **与 Harness VLA、ASPIRE、AtomVLA 的比较不是严格同协议**。论文自己承认 Harness VLA 的 97.0 与 98.1 来自不同评测协议，只能算 "evidence of a performance advantage"，不是 controlled ablation；ASPIRE 的数字取自 ASPIRE 论文，robosuite 的 ASPIRE 也不是本文复现的同后端对照。真正干净的对照是同一后端的前后差：π0.5 96.9→98.1、WorldDreamer 65.0→92.2。
 4. **报告的是执行成本，不是进化/开发成本**。§5.5 明确说 "does not establish total program-development or lifecycle costs"；coding agent 写代码、VLM 诊断、perception 进化、仿真与硬件的成本都没有计入。所以 "23.1× 更快、在线 API 0 美元" 只描述部署执行阶段。
+
+## 2026-11-28 方法自足与公式复核
+
+- **基准与文件**：arXiv:2609.29166v2；本次用 pymupdf 重新打开 `/tmp/opencode/pdfs/2609.29166-v2-harnesspai.pdf`，45 页（与印刷页码一致），9,834,169 B，sha256 `dcca7abb7dabdf1f6ffafa65f818ad93f14aba3d1137bcc9328733cee4619615`，与 2026-11-09 记录相同。
+- **核对范围**：§3.1–3.3（p7–11）、§4.1–4.5 与 Algorithm 1（p11–18）、Table 2/3（p14–15）、Figure 8/9/10（p12–16）、§5.1（p18–19）、§5.4 与 Figure 19 图注（p25–26）、§5.5 与 Figure 21 图注（p27）、§5.6 与 Figure 22/23/24（p27–29）、Appendix C（p44–45）。正文用 PDF 文本层，图注与表头逐字对照。
+- **原文没有编号公式**：全文方法部分没有 Eq (1)/(2) 这类编号公式，机制由 Algorithm 1（p14）、Table 3（p15）与 Figure 8 的伪代码示例表达。因此没有可补的「原文 Eq (n)」；方法节新增的 5 个 `math` 块全部是**本笔记的形式化**，正文逐块写明，$C,T,r,P,I,d,v,g,S$ 沿用 Algorithm 1 的符号，其余在符号表标「本笔记记法」。
+- **逐项核对结论**：
+  - Algorithm 1 的输入输出、19 步顺序、第 12 行 “all rollouts succeed under C” 与笔记一致；probe 用「上一轮失败的 3 个 seed」也一致（p14）。
+  - Table 3 的阶段分工一致：grounding/approach/transport 用固定代码，grasp/place 交给 VLA（p15）。
+  - $C$ 的四个分量（scope / goal / terminal state / non-success signals）与 p14 一致；原文写 “the framework writes a success contract”，**没有说由 writer 执笔**，笔记原来的「writer 首轮写出」已改为「框架在第一轮写出（原文未说明由哪个模型执笔）」。
+  - 技能库四级（L1 graph / L2 node / L3 skill / L4 code）与 “refers to” 边一致（p15–17）；补上写入/检索时机：检索发生在节点报错时，写入只在 promote 时，失败 candidate 的条目不入库（Figure 9 图注 p13、§4.3 p15）。
+  - §4.5 的冻结模型与 “Nothing flows back” 一致（p17–18）；补 SFT 实验协议（§5.6）：per-suite 只用该 suite 轨迹、Base:Swap:Task = 1:1:1、seeds 0–39 训练 / 40–49 测试、15,000 步内最佳；全 mixture 九类等量、30,000 步内最佳；DreamZero 8,500 步共享 checkpoint。
+  - **Figure 19 的分母**：图注写 “summed over seeds 0-14 across the Swap and Task perturbations, 30 seeds in total”，即每轮 15×2 = **30 个 dev rollout**，不是 50-seed 评测；base 条件也跑但不计入曲线（p26）。笔记新增该口径。
+  - **Figure 21 的分母与单位**：图注 “each evaluated over seeds 0-49 (100 seeds in total)”，正文 “a complete run of 50 rollouts per task”；1134.9 / 49.2 / 7.7 s 是**单次 rollout 时间**，151.36M / 0.544M token 与 168.2243 / 200.4173 美元是**该条件 50 次 rollout 的合计**（p27）。方法节与主要结果成本段都已写明，避免把 total 读成 per-rollout。
+- **新增的前置知识（7 条，均标「本笔记补充（前置）」）**：① 语言 agent 的 harness（含通用循环式，非本文公式）；② 物理 harness 为什么不同（执行不可逆、成功契约、SFT 数据回流）；③ VLA/WAM 的输入输出；④ code package 与 skill library 的分工；⑤ success contract / verifier 在物理任务里的可执行谓词形式；⑥ 与 HarnessX / HarnessPro / Harness² 的一句话定位；⑦ system-level adaptation ≠ model self-improvement。
+  - 其中 ③④⑤ 原文有对应小节省述（§1、§3.1、§4.1–4.4、§4.3），正文注明「以原文为准」；⑥ 中 HarnessPro / Harness² 的定位不是本文原文，来自本仓库另两篇笔记（00218、00220），只作延伸；⑦ 依据 §4.5 的 frozen model 与 “Nothing flows back”。
+- **修正与结构调整**：符号表补 7 行（$\pi_\theta,o_t/s_t,\tau,e,k/M/H,\mathcal D/\mathcal S,\mathcal E/G/s_\top/\mathcal N$）；$C$ 的执笔主体改为「框架」；Task Memory 补命中/未命中分支；Figure 9 从「执行时」小节移到「跨 rollout」小节；新增「任务程序、success contract 与 gate（形式化）」「评测与进化口径」「延伸阅读」三小节；主要结果成本段补 per-rollout / 50 次合计两种单位；「结构差异」补 system-level adaptation 一条。主要结果的数字与结论、边界与局限、配图未改。
+- **明确属于补充背景而非原文**：① 的 harness 循环式、方法节 5 个 `math` 块的写法、⑦ 的术语对照、⑥ 中两篇外部 harness 论文的定位。
+- **仍无法确认**：$v$（video reward）的具体定义、$g$（milestone-prefix reward）的粒度与权重、$\ell_j$ 的子任务粒度、$T$ 的取值；原文均未给。`doc_lint.py` 复核通过（公式块 5、行内公式 76、无错误）。
+
+## 2026-11-28 独立审计（方法自足版）
+
+- **基准**：`/tmp/opencode/pdfs/2609.29166-v2-harnesspai.pdf`，45 页，9,834,169 B，sha256 `dcca7abb7dabdf1f6ffafa65f818ad93f14aba3d1137bcc9328733cee4619615`（与上节记录一致）。
+- **核对范围**：§3.1–3.3 p7–11、§4.1–4.5 与 Algorithm 1 p11–18、Table 2/3 p14–15、§5.1 p18–19、§5.2 p20–23、§5.4–5.5 与 Figure 19/21 p25–27、Appendix C p44–45、Table 4–7 p20–22/p37。
+- **确认**：原文没有编号公式；Algorithm 1 的输入输出与 19 步顺序逐行一致；5 个 `math` 块均为本笔记的形式化；Figure 19 的分母是 30（seeds 0–14 × Swap/Task，base 跑但不计入曲线）、Figure 21 每条件 50 次 rollout（seeds 0–49，共 100 次），单次时间与 50 次合计 token/金额的单位与原文一致；Table 4/5/6/7 的主要结果数字未改。
+- **修正**：
+  1. 合同公式原只写 $\mathrm{succ}_e(P)=\mathbf 1[s_{e,T}\in G]$，把 $s_\top$ 与 $\mathcal N$ 定义了却没有使用；补上终止节点条件，并明确 $\mathcal N$ 只作否决，符号表补 $\mathrm{end}_e$。
+  2. 「这里 $a$ 只出现在 $\mathcal S$ 的两个阶段」与分段式矛盾（$\mathcal D$ 分支也输出动作），改为「对动作模型 $\pi_\theta$ 的调用只出现在 $\mathcal S$ 的两个阶段」。
+  3. 前置① 的通用循环式补「本笔记的示意写法」，使 5 个自拟公式都明确标源。
+  4. 前置② 的 SFT 引用从「§3.2；§4.1；§4.5」收窄为「§4.5；§5.6」，§3.2 只留给不可逆性。
+  5. 「论文没有测碰撞率…」「没有汇总成本」改为「没有报告…」。
+- **仍无法确认**：$v$（video reward）与 $g$（milestone-prefix reward）的具体定义、$\ell_j$ 的子任务粒度、$T$ 与 $H$ 的数值；原文均未给。
+- **doc_lint**：通过（独立公式块 5、行内公式 80、0 问题）。
+
+## 2026-11-29 第三轮独立审计
+
+- **基准**：arXiv:2609.29166v2，45 页，sha256 `dcca7abb7dabdf1f6ffafa65f818ad93f14aba3d1137bcc9328733cee4619615`；本轮重抽 p11–p15（§4）、p18–p27（§5）、p36–p38（附录 A）、p44–p45（附录 C 案例）。
+- **确认（页/式号）**：
+  - 原文确无编号公式（p11–p15 只有 Algorithm 1 与 Table 3）；笔记的 5 个 `math` 块均为自拟形式化，且逐项标注。
+  - Algorithm 1 p14 的 19 行（含 `else`/`return`/第 17 行 Synthesize）与笔记转写一致；success contract 的四分量（scope/goal/terminal state/non-success signals）与「第一轮写出」的时序一致。
+  - Table 4 p20（98.1 vs 96.9，Spatial +1.6/Goal +2.0）、Table 5 p22（92.2 vs 65.0）、Table 6 p37（96.3/81.0/82.6/68.3）、Table 7 p37（96.5、π0.5 34.9）、Figure 13 p21 六格、Figure 19 p25 的 30 个 dev rollout 分母、Figure 21 p27 的每条件 50 次与合计 token/美元、p44–p45 的 `[0.0585,…]`/`[0.0056,…]` 与 5.3 cm，均与笔记一致。
+- **修正**：无。
+- **仍无法确认**：$v$（video reward）、$g$（milestone-prefix reward）的具体定义、$\ell_j$ 的粒度、$T$/$H$ 的数值；原文均未给。同上轮。
+- **校验**：`doc_lint.py` 通过（独立公式块 5、行内公式 80、0 问题）。
+

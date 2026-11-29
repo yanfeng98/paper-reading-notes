@@ -19,7 +19,7 @@
 
 - **解决什么问题**：数字 agent 进入新环境（界面、工具、约定、失败模式都不在预训练知识里）时，再训练或人工采数据成本高；把经验放进上下文更灵活，但「记什么、怎么验证、怎么复用」没有系统答案。
 - **核心想法**：三个角色分工——curriculum 出题、actor 执行并写 memory、verifier 独立判分——加上「先广后深」两阶段探索；探索结束后冻结 memory，测试时只读不写。
-- **怎么做到**：BRS 并行铺开多个探索项目覆盖能力邻域，DRS 围绕目标串行练习难例与边界条件；是否继续由 curriculum 判断，不是固定轮数。
+- **怎么做到**：BRS 并行铺开多个探索项目覆盖能力邻域（目标 query 只作搜索方向，不直接尝试目标），DRS 围绕目标串行练习难例与边界条件；是否继续由 curriculum 判断，不是固定轮数。
 - **关键结果**：OSWorld 2.0（82 题）Partial 71.97→78.98、Binary 37.80→42.68；Agents' Last Exam（67 题）Partial 83.75→84.82、Binary 49.25→50.75；Partial 上超过 GPT-6 Astra 6.38 / 2.56 个百分点。
 - **边界**：主表只有 41 个 OSWorld、19 个 ALE 结果真的用了 RSI 分数；按参考流程与附录案例，DRS 会在**被评测的目标**上练习；对比也不是 matched protocol。所谓「开源超过闭源」只在允许按任务探索的 Partial 口径下成立。
 
@@ -102,22 +102,40 @@ T044 要求去掉视频顶部水印、按需加对称黑边、保持分辨率、
 
 | 符号 | 含义 | 维度 / 取值 |
 | --- | --- | --- |
-| $q$ | 任务指令，也是 DRS 反复尝试的目标 | 自然语言 + 环境提供的文件 |
+| $q$ | 任务指令（target query），也是 DRS 反复尝试的目标 | 自然语言 + 环境提供的文件 |
 | $\mathcal{E}$ | 环境 | 软件 + 文件系统 + 可执行工具 |
-| $t$ | 交互步下标 | $t = 1,2,\dots$ |
+| $t$ | 交互步下标 | $t = 1,2,\dots,T$（原文 §2） |
+| $T$ | 一个任务内的交互步数（做到满足任务要求为止） | 由任务与预算决定，原文未给具体值 |
 | $a_t$ | 第 $t$ 步动作 | 一段可执行的 Python 或 Bash 程序 |
-| $s_t$ | 环境状态 | 由环境决定 |
+| $s_t$ | 第 $t$ 步后的环境状态 | 由环境决定；可能不可直接观测（§2） |
+| $s_{t-1}$ | 第 $t$ 步之前的环境状态 | 状态转移的输入 |
 | $o_t$ | 第 $t$ 步观测 | 程序输出、截图等 |
-| $h_t$ | 当前任务的交互历史 | 换任务时重置 |
-| $M$ | 持久 memory | 文件集合；跨任务保留，测试时冻结 |
+| $o_0$ | 初始观测 | 交互历史的第一项（§2） |
+| $h_t$ | 第 $t$ 步前的交互历史 | $h_t = (o_0, a_1, \dots, a_{t-1}, o_{t-1})$；换任务时重置 |
+| $M$ | 持久 memory（canonical memory） | actor 自写的文件集合；跨任务保留，测试时冻结 |
+| $M_0$ | 探索开始时的初始 memory | Algorithm A1 的输入；参考实现里从空目录开始（§E.1） |
 | $\pi_\theta$ | 策略（actor） | 参数 $\theta$ 固定，不训练 |
 | $\theta$ | 策略参数 | 全程不更新 |
-| $s_i$ | 第 $i$ 题归一化得分 | $s_i \in [0,1]$ |
+| $s_i$ | 第 $i$ 题的归一化得分（注意与状态 $s_t$ 无关） | $s_i \in [0,1]$ |
+| $i$ | 评测题下标 | $i = 1,\dots,N$ |
 | $N$ | 评测题数 | OSWorld 82；ALE 67 |
 | $\mathrm{Partial}$ | 部分得分均值 | $[0,100]$ |
 | $\mathrm{Binary}$ | 全对比例 | $[0,100]$ |
+| PASS / FAIL / UNVERIFIED | verifier 的三种判定 | 练习接口只给 PASS/FAIL；目标接口另有 UNVERIFIED（§A.1） |
 
-原文没有给出 memory 的 schema、文件数或长度要求，也没有描述检索接口；这些在本笔记里按 §A.2 的「actor 自写文件集合」理解。
+原文明确 memory 是 actor 自写的文件集合、没有 schema、文件数或长度要求（§A.2），但没有描述检索接口；这些在本笔记里按 §A.2 的「actor 自写文件集合」理解。Algorithm A1 里的 stopping policy（`curriculum_review` / `verifier_pass`）不是数学符号，下文按名字引用。
+
+### 前置知识：读懂本节所需的背景
+
+下面 7 条是本节直接调用、但本篇没有从头定义的概念。每条都标「本笔记补充（前置）」；原文有简述的以原文为准。
+
+1. **StructAgent 的 unified state + structured workflow**（原文 §3.1 复用 [35]，不是本文的新贡献）。*本笔记补充（前置）*：unified state 是一份显式记录「任务要求 / 有用的执行信息 / 已被验证的证据」的状态；structured workflow 给出一致的更新流程，把状态与进度的更新锚定在验证结果上。直觉：把「做到哪一步、凭什么说做到了」写成可核对的状态，而不是埋在对话历史里。原文只在 §3.1 这一段里概括，没有给字段表或公式。
+2. **什么叫 grounded verdict**。*本笔记补充（前置）*：verifier 不接受 actor 的自述，而是在候选产物与环境证据（文件、程序输出、界面状态、截图）上做检查再给判定；「grounded」指判定有可指认的证据支撑。练习接口只给 PASS/FAIL，目标接口另支持 UNVERIFIED（§A.1）。
+3. **课程—执行—验证—记忆的四环递归**。*本笔记补充（前置）*：curriculum 依据目标与当前 memory 出题 → actor 执行 → verifier 用环境证据判 PASS/FAIL → actor 把这次经验蒸馏并合并进 memory，memory 再改变下一轮的出题与执行。上一轮的产物就是下一轮的输入，所以叫 recursive；它不递归调用模型，也不改权重。
+4. **Voyager 的自动课程 + 技能库**（arXiv:2305.16291；原文 [26] 只在相关工作里一句带过「用自动课程获得技能」）。*本笔记补充（前置）*：自动课程让 agent 按当前能力自己提出下一个任务；技能库把验证过的行为存成可复用代码。本文的 curriculum agent 与「文件式 memory（可含脚本）」分别对应这两件事，但没有沿用 Voyager 的技能表示或检索方式。
+5. **Reflexion 的语言反馈**（arXiv:2303.11366）。*本笔记补充（前置）*：Reflexion 在失败后用自然语言写反思，存进情节缓冲供下次尝试读取，用文本反馈替代梯度。本文的 distillation（提炼过程、约束、失败教训）加 reconciliation（与旧条目对账）是同一思路的工程化；不过原文没有点名 Reflexion，只在 §5 用 "reflections" 概括这一类工作（[3,13,22,26]）。
+6. **Partial / Binary 与「逐题替换」的聚合口径**。*本笔记补充（前置）*：$\mathrm{Partial}$ 是每题归一化分数的均值，$\mathrm{Binary}$ 是满分题的比例；主表不是重跑所有题，而是「有 RSI 结果的题换成 RSI 分、其余保留 baseline 分」（§C.3、§C.4）——OSWorld 换 41 个结果、ALE 换 19 个。直觉：Partial 看「做了几成」，Binary 看「几题全对」；混着 baseline 的聚合只能读作混合估计，不是一次完整 RSI 评测。
+7. **harness 固定、只进化 memory**。*本笔记补充（前置）*：这里的 harness 指角色 prompt、动作接口（code-as-policy）、控制流、验证协议与预算/停止规则。本文在探索与测试之间用同一个 actor–verifier harness（§C.2），变的只有 memory 文件；RRSI、Self-Harness 一类方法则把 harness 的组件、提示或控制流本身当搜索变量，并用 benchmark 分数或 held-out 门控来选。直觉：一个改「外挂笔记」，一个改「程序本身」。
 
 ### 数据流：三角色、两阶段、一次冻结
 
@@ -129,13 +147,15 @@ T044 要求去掉视频顶部水印、按需加对称黑边、保持分辨率、
 
 （原文 Table A1，p21。）一次完整的运行分三段：
 
-1. **Stage-1 / BRS（广度）**：curriculum 一次提出多个探索项目；它们在隔离环境里并行执行（各有独立 fixture），actor 执行、verifier 判分；一轮里所有 verdict 落地后，actor 按 curriculum 指定顺序**逐个**做 distillation + reconciliation；curriculum 看到「验证结果 + 实际保留了哪些知识」后再选下一轮。BRS 仍以目标 query 为搜索方向，Phase 1 不直接尝试未改动的目标。
+1. **Stage-1 / BRS（广度）**：curriculum 一次提出多个探索项目；它们在隔离环境里并行执行（各有独立 fixture），actor 执行、verifier 判分；一轮里所有 verdict 落地后，actor 按 curriculum 指定顺序**逐个**做 distillation + reconciliation；curriculum 看到「验证结果 + 实际保留了哪些知识」后再选下一轮。**目标 query 只作为搜索方向**交给 curriculum（P3, p25）：项目是目标能力邻域里的前置技能、变体、对照与压力案例，P3 明确禁止在 Phase 1 复现或尝试未改动的目标，第一次精确尝试留给 Phase 2。
 2. **Stage-2 / DRS（深度）**：从 BRS 留下的 memory 开始，先在 reset 环境里直接尝试目标 $q$，拿 grounded verdict 后更新 memory；curriculum 看「结果 + learning diagnosis + 更新后的 memory」决定是否再安排练习。目标失败 → 优先安排能区分不同失败假设的练习；目标成功 → 默认不练，只有某个对照/压力案例能检验「重要但不确定或过度泛化」的假设时才练（Prompt P4）。每个练习都是「执行 → 验证 → actor 写记忆 → curriculum 再看」的串行循环，练完重新尝试目标。
 3. **冻结与测试**：记录 memory 文件树的 hash，复制进评估环境，关闭 curriculum 决策与 host 写回；actor–verifier harness 在 reset 环境里执行目标，官方 evaluator 在所有 agent 上下文之外打分；runner 检查冻结的 host memory 未被改动（§A.3、Algorithm A1）。
 
-### 动作采样：原文 §3 的形式化
+两点读法需要说明。第一，**DRS 的顺序**：正文 §3.3 按「curriculum 先出题」叙述，附录 §A.3 与 Algorithm A1 则明确 DRS 的第一步是目标尝试、练习插在两次目标尝试之间；本笔记以 §A.3/A1 为准（案例 §E.3 也是先 target cycle 1 失败、再补练习、再回目标）。第二，**memory 的写入与检索**：写入只发生在 grounded verdict 之后，先 distillation 出草稿、再 reconciliation 对着整份 memory 查冲突并给无证据的结论加限定，草稿在工作阶段被丢弃，只有完成的更新才按顺序提升为 canonical memory；检索没有接口定义——memory 是无 schema 的文件集合，actor 每步自己决定读哪些文件，案例里能看到它维护 index 文件并在若干迭代读 index、playbook 或 episode 记录（§E.1、§E.3）。
 
-**原文 §3 开头的动作采样式（p3）**
+### 动作采样：原文式 (1)（§2, p3）
+
+**原文 Eq (1)（§2 Preliminary, p3）**
 
 ```math
 a_t \sim \pi_\theta(\cdot \mid q, h_t, M), \qquad
@@ -144,29 +164,42 @@ a_t \sim \pi_\theta(\cdot \mid q, h_t, M), \qquad
 
 **逐项读法**：动作只依赖任务 $q$、当前历史 $h_t$ 和持久记忆 $M$；环境根据上一状态 $s_{t-1}$ 与新动作 $a_t$ 返回新状态 $s_t$ 和新观测 $o_t$。$h_t$ 在换任务时重置，$M$ 跨任务保留——这正是「冻结后复用」的形式化：任务变、历史清空，但 $M$ 不变。实现上采用 code-as-policy，每个动作是一段可执行程序，因此动作空间对异构软件是统一的，「记忆里的过程」也能直接以代码/命令形式被复用。
 
-### 一轮 DRS 循环（按 §3.3、§A.3 与 Algorithm A1 整理）
+### 完整生命周期：Algorithm A1（原文 p23）
 
 ```text
-输入：目标 q；BRS 留下的 memory M
-重复：
-  1. 在 reset 环境里直接尝试目标 q，拿 grounded verdict
-  2. 若满足停止条件 → 退出
-  3. 否则 curriculum 安排练习（fixture + 指令）
-  4. actor 执行练习、verifier 判分
-  5. actor 在 grounded verdict 后做 distillation + reconciliation
-     完成的更新提升为 canonical memory；临时修改丢弃
-  6. 回到 1
+Algorithm A1（按原文逐步整理，非伪代码改写）
+输入：目标 query q；可 reset 的环境；初始 memory M0；声明的停止策略
+输出：冻结 memory、最终候选、终止状态、外部记录的 benchmark 分
+
+1. 初始化 canonical memory M ← M0
+2. BRS：重复完整 wave，直到 curriculum 记录停止或触到整 wave 的预算边界
+   (a) curriculum 用 q、M 与已完成 wave 的结果选独立项目
+   (b) 快照 M；在隔离环境里并行执行项目并取得 verifier verdict
+   (c) 全部 verdict grounded 后，按 curriculum 指定顺序逐个恢复 actor 上下文，
+       把每个经验 distill + reconcile 进当前 M
+3. DRS：环境 reset 后尝试 q，得到 grounded 目标 verdict；同一 actor 上下文把它并入 M
+4. 若策略是 verifier_pass 且目标通过 → 跳到 7；否则让 curriculum 选下一个经验
+5. 串行执行每个选中的练习：actor 执行 → verifier 判分 → actor 更新 memory → curriculum 复审
+6. 若上一次目标通过且没有选中新练习 → 结束 DRS；否则回到 3
+   （curriculum 返回 STALLED 时，允许最后一次目标尝试与学习更新，再记录真实终止 verdict 并结束）
+7. 评估：冻结 M，reset 环境，用 actor–verifier harness 执行 q 且不学习；
+   在 agent 上下文之外归档官方分；检查冻结的 host memory 未被改动
+
+Guard：未解决的验证/基础设施错误会暂停推进，不会被转成任务 verdict；
+一条完成的生命周期不要求目标最终成功。
 ```
 
-**逐项读法**（这一段是本笔记按原文叙述整理，不是原文伪代码）：
+**逐项读法**（这一段是照 Algorithm A1 的结构整理，逐字措辞以原文为准）：
 
-- 第 1 步的「目标尝试」就是最终被评测的那个 $q$。附录 E 开头写得很直白："In these runs, DRS includes practice on the target itself."（p31）；最终评估只是把同一个 $q$ 在 reset 环境里再做一遍。
-- 第 2 步有两条停止路径：默认 `curriculum_review`（目标 PASS 且 curriculum 不再安排练习）与早期的 `verifier_pass`（目标一旦 grounded PASS 并完成记忆合并就结束）。`STALLED` 时允许最后一次目标尝试；基础设施错误阻断推进。
-- 第 5 步是这条循环里提升 canonical memory 的环节，而且必须发生在 grounded verdict 之后；没有 verdict 的探索只能留下工作区临时内容。
+- **步骤 3 与 6 构成 DRS 的循环**：每次练习后都回到「在 reset 环境重试目标 $q$」。所以按参考流程，**目标 $q$ 本身会被反复尝试**，附录 E 开头也明说 "In these runs, DRS includes practice on the target itself."（p31）；最终评估只是把同一个 $q$ 在 reset 环境里再做一遍。按参考流程与附录三个案例，主表这类分数是「练过再测」，不是一次性评测；但主表部分行是历史/selected-run 变体（OSWorld 41 个、ALE 19 个的口径不一），不能把这条推广到全部行。
+- **步骤 2 的 BRS 不直接尝试目标**：$q$ 只作为 search direction 进入 curriculum 的上下文（P3, p25），项目是其能力邻域里的前置/变体/对照/压力案例。
+- **步骤 5 的串行与先验证后写**是 memory 一致性的来源：同一 wave 内并发只发生在采集，合并按 curriculum 顺序一个接一个做，后提交者看到前序更新。
+- **步骤 4 与 7 说明停止与冻结**：`curriculum_review` 是默认策略；早期的 `verifier_pass` 变体在目标 PASS 并完成合并后直接结束（案例 T103 用的是它，§E.6, p48）。评估阶段 curriculum 关闭、host 写回关闭、官方 evaluator 不回传分数或隐藏检查（§C.2）。
+- **Guard 的作用**：基础设施错误不会被当成「收敛」；STALLED 也不是成功，只允许最后一次真实尝试。
 
 ### 指标
 
-**指标定义（本笔记按 §4 的文字整理，不标式号）**
+**指标定义（原文 §C.1, p27；§4.1 用文字重述，未给式号）**
 
 ```math
 \mathrm{Partial} = 100\cdot\frac{1}{N}\sum_{i=1}^{N}s_i,
@@ -174,7 +207,7 @@ a_t \sim \pi_\theta(\cdot \mid q, h_t, M), \qquad
 \mathrm{Binary} = 100\cdot\frac{1}{N}\sum_{i=1}^{N}\mathbf{1}\{s_i=1\}
 ```
 
-**逐项读法**：$s_i$ 是第 $i$ 题按官方 rubric 归一化到 $[0,1]$ 的分数，$N$ 是题目数。Partial 奖励「做对一部分」，Binary 只奖励「全对」；同一道题在 Partial 里可以拿小数，在 Binary 里只有 0 或 1。两者都乘 100、每题等权，baseline 与 RSI 用同一分母。
+**逐项读法**：$s_i$ 是第 $i$ 题按官方 rubric 归一化到 $[0,1]$ 的分数，$N$ 是题目数。Partial 奖励「做对一部分」，Binary 只奖励「全对」；同一道题在 Partial 里可以拿小数，在 Binary 里只有 0 或 1。两者都乘 100、每题等权，baseline 与 RSI 用同一分母；但主表的 RSI 行是逐题替换（有 RSI 结果才替换），所以聚合值里混着未探索任务的 baseline 分（§C.3、§C.4）。
 
 ### 与已有方法的结构差异
 
@@ -186,6 +219,15 @@ a_t \sim \pi_\theta(\cdot \mid q, h_t, M), \qquad
 | **RSIAgent** | memory 文件 | verifier 的 PASS/FAIL + curriculum 判断 | 测试时探索；检索无保证 |
 
 结构上最值得注意的是：**它没有新的训练目标，也没有让 harness 进化**。三角色、两阶段与冻结协议都是围绕「如何产出并验证一份 memory」组织的；因此它的上限由 verifier 的判分质量和 curriculum 的出题质量共同决定，而不是由模型容量决定。
+
+### 延伸阅读（不是理解前提）
+
+以下材料能补足背景，但只读本文方法节也已足够；不读不影响理解上面的符号与流程。
+
+- **StructAgent**（arXiv:2607.11388，"StructAgent: Harness Long-Horizon Digital Agents with Unified Causal Structure"）：§3.1 的 unified state + structured workflow 出处。本仓库暂无笔记；原文只在 §3.1 这一段里引用它的设计，没有展开具体字段或实现，那些以 StructAgent 原文为准。
+- **Voyager**（arXiv:2305.16291）：自动课程与技能库的原始设计，对应本文 curriculum agent 与可执行 memory 的前身。
+- **Reflexion**（arXiv:2303.11366）：语言反馈式自我反思；本篇未点名，只在 §5 的 “reflections, skills, manuals, and persistent memory” 一组引用里以 [22] 出现，属同线路背景，与本文 distillation/reconciliation 的关系见前置第 5 条。
+- 对照「改 harness」路线：[RRSI 笔记](../2609.24972-v3-rrsi/note.md)、[Self-Harness 笔记](../2606.09498-v3-self-harness/note.md)。
 
 ---
 

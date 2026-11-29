@@ -29,7 +29,7 @@
 
 作者的出发点是：现有 autonomous research agent 大多在**单个 benchmark 上优化单个标量指标**，缺少人类科学家那种「多数据集、多指标、做消融、被审稿人质疑后补实验」的闭环（§1，p1–2；§2，p3–4）。
 
-论文把已有工作分成四类：
+论文的相关工作可以整理出四类与本篇直接对照的路线（本笔记归纳；原文 §2 还提到 human-in-the-loop gates 与 evolutionary optimization 两类）：
 
 - **端到端论文生成**：AI Scientist（Lu et al., 2024）建立了自动化范式，但执行不稳定、写作有幻觉；AI Scientist-v2（Yamada et al., 2025）用 best-first tree search 和 review-based reporting 缓解。
 - **模块化写作/评审**：PaperOrchestra（Song et al., 2026）把实验日志整理成 LaTeX 论文；ScholarPeer（Goyal et al., 2026）做多 agent 评审。
@@ -38,14 +38,14 @@
 
 ScientistTwo 想补的正是这三件事：**多数据集/多指标评估、消融驱动的假设精炼、动态评审 + rebuttal 闭环**。
 
-形式化地，给定科学问题 $\mathcal{G}$，系统 $\mathcal{A}$ 输出论文 $P^{+}$ 与可复现代码库 $\mathcal{C}^{+}$（原文 §2，p3–4）：
+形式化地，给定科学问题 $\mathcal{G}$，系统 $\mathcal{A}$ 输出论文 $P^{+}$ 与可复现代码库 $\mathcal{C}^{+}$（原文 §3 Problem Setup，p6，Eq (1)）：
 
 ```math
 (P^{+},\mathcal{C}^{+})=\mathcal{A}(\mathcal{G}),\qquad
 \mathcal{A}=\{\mathcal{A}_{1},\mathcal{A}_{2},\dots,\mathcal{A}_{N_{\mathrm{a}}}\}
 ```
 
-逐项读法：$\mathcal{A}$ 不是单个模型，而是一组按科研阶段分工的 agent；输入 $\mathcal{G}$ 是问题描述与代码库；输出是「论文 + 代码」这一对产物。论文的系统图把 agent 分成 6 组，本笔记据此把 $N_{\mathrm{a}}$ 理解为 6（原文没有单独给这个数）。论文强调 $P^{+}$ 要指出并解决 $\mathcal{G}$ 中的方法/经验瓶颈，$\mathcal{C}^{+}$ 要正确实现想法并保持可复现。
+逐项读法：$\mathcal{A}$ 不是单个模型，而是一组按科研阶段分工的 agent；输入 $\mathcal{G}$ 是问题描述与代码库；输出是「论文 + 代码」这一对产物。原文只说 $N_{\mathrm{a}}$ 是 specialized agent 的个数、没有给数值；论文的系统图把它们分成 6 个模块组，本笔记只借用这个分组，不把 6 当作 $N_{\mathrm{a}}$ 的取值。论文强调 $P^{+}$ 要指出并解决 $\mathcal{G}$ 中的方法/经验瓶颈，$\mathcal{C}^{+}$ 要正确实现想法并保持可复现。
 
 三个必要前提，也是读结果时要一直记住的边界：
 
@@ -104,27 +104,42 @@ TOFU `forget10`（Llama-3.2-1B-Instruct）上，初版方法 `LFR-Engram` 已经
 
 | 符号 | 含义 | 取值 / 说明 |
 | --- | --- | --- |
-| $\mathcal{G}$ | 科学问题：问题描述 + 代码库 | 人类给定 |
-| $P^{+},\mathcal{C}^{+}$ | 输出的论文与可复现代码库 | 最终产物 |
-| $\mathcal{A}$；$N_{\mathrm{a}}$ | 系统整体（agent 组集合）；组数 | 6 组 |
-| $h$；$h_{0},H_{0}$ | 候选想法；初始想法与初始集合 | $H_{0}=\{h_{0}\}$ |
-| $N_{\mathrm{seed}}$ | 种子想法数 | 原文未给数值 |
-| $\mathcal{A}_{\mathrm{Coder}}$ | 「想法 → 代码 → 结果」的统一接口 | — |
+| $\mathcal{G}$ | 科学问题：问题描述 + 原论文 + 代码库 | 人类给定，全程冻结 |
+| $P^{+},\mathcal{C}^{+}$ | 输出的论文与可复现代码库 | 最终产物；$P^{+}=P_{\mathrm{new}}$、$\mathcal{C}^{+}=C_{\mathrm{best}}$ |
+| $\mathcal{A}$；$N_{\mathrm{a}}$ | 系统整体；specialized agent 的个数 | 原文未给数值；图 3 把 agent 分成 6 个模块组（不是 $N_{\mathrm{a}}=6$） |
+| $h$；$h_{0},H_{0}$ | 候选想法；初始想法与初始集合 | $H_{0}=\{h_{0}\}$ 起步，扩到 $N_{\mathrm{seed}}$ 个 |
+| $N_{\mathrm{seed}}$；$s_i$ | 种子想法数；第 $i$ 个种子的 novelty 分数 | $N_{\mathrm{seed}}$ 原文未给数值；$s_i\ge s_j$（$i<j$，降序） |
+| $\mathcal{A}_{\mathrm{Coder}}$ | 「想法 → 代码 → 结果」的统一接口 | 覆盖子集与全集两段，原文 Eq (2) |
 | $\mathcal{E}^{h},\mathcal{C}^{h},d^{h},r^{h}$ | 想法 $h$ 的结果、代码、判决、反馈 | 判决取 `Bad` / `Good` / `Engineer` |
-| $E_{\mathrm{base}},C_{\mathrm{base}}$ | 子集上复现 baseline 的结果与代码 | — |
+| $E_{\mathrm{base}},C_{\mathrm{base}}$ | 子集上复现 baseline 的结果与代码 | 系统自己生成 |
+| $E^{h}_{\mathrm{sub}},C^{h}_{\mathrm{sub}}$；$E^{h}_{\mathrm{full}},C^{h}_{\mathrm{full}}$ | 想法 $h$ 在子集 / 全集上的结果与代码 | 中间产物，最终 $\mathcal{E}^{h}$ 取全集那份 |
 | $N_{\mathrm{eng}}$ | 工程精炼最大轮数 | 2 |
-| $R_{k}$；$\mathcal{A}_{\mathrm{Evolve}}$ | 第 $k$ 轮轨迹集合；想法进化 agent | — |
-| $I_{k}$；$H_{0}^{(k)}$；$\mathcal{H}_{k}$ | 进化候选集；本轮补入的未评估种子；候选池 | $\mathcal{H}_{k}=I_{k}\cup H_{0}^{(k)}$ |
-| $N_{e}$；$N_{0}$ | 每轮补入的未评估种子数；第 0 轮执行的种子数 | 原文均未给数值 |
+| $R_{k}$；$R_{<k}$ | 第 $k$ 轮轨迹集合；累计历史轨迹 | $R_{<k}=\bigcup_{i=0}^{k-1}R_i$ |
+| $\mathcal{A}_{\mathrm{Evolve}}$；$I_{k}$；$N_{k}$ | 想法进化 agent；进化候选集；每轮进化想法数 | $N_k$ 原文未给数值 |
+| $H_{0}^{(k)}$；$N_{e}$；$\mathcal{H}_{k}$ | 本轮补入的未评估种子；补入个数；候选池 | $\mathcal{H}_{k}=I_{k}\cup H_{0}^{(k)}$；$k\ge1$ 时配置隐含 $N_e=1$ |
+| $N_{0}$ | 第 0 轮执行的种子数 | 原文未给数值 |
 | $S$；$K$；$k,i$ | 成功想法阈值；想法实验最大轮数；轮次下标 | 4；4；$k\ge 1$ 为进化轮 |
-| $h_{\mathrm{best}}$；$\mathcal{A}_{\mathrm{Selector}}$ | 选出的最佳想法；选优 agent | 选优见原文式 4，p8 |
-| $E_{\mathrm{best}},C_{\mathrm{best}}$ | 最佳想法的结果与代码 | — |
-| $N_{p}$；$E_{\mathrm{abl}}$ | 消融计划数；消融实验结果 | 计划数原文未给 |
+| $h_{\mathrm{best}}$；$\mathcal{A}_{\mathrm{Selector}}$ | 选出的最佳想法；选优 agent | 原文 Eq (4)，p8 |
+| $E_{\mathrm{best}},C_{\mathrm{best}}$ | 最佳想法的结果与代码 | 全集上的结果 |
+| $N_{p}$；$p_i$；$c_i$；$E_{\mathrm{abl}}$ | 消融计划数；第 $i$ 个计划；其结果；汇总结果 | $E_{\mathrm{abl}}=\{c_1,\dots,c_{N_p}\}$；$N_p$ 原文未给数值 |
+| $d_{\mathrm{abl}}$；$r_{\mathrm{abl}}$ | 消融判决与反馈 | `Good` / `Refine` |
 | $N_{\mathrm{abl}}$；$h_{\mathrm{new}},E_{\mathrm{new}},C_{\mathrm{new}}$ | 消融后精炼轮数上限；精炼后的想法、结果与代码 | 1；须严格优于旧版才接受 |
 | $P_{\mathrm{new}}$；$R_{\mathrm{new}}$；$s_{\mathrm{review}}$ | 新写的稿子；本轮评审意见；模拟评审分数 | ICLR 1–10 分制 |
-| $N_{t}$；$E_{\mathrm{reb}}$ | rebuttal 拆出的补充实验任务数；其结果 | 任务数原文未给 |
+| $N_{t}$；$t_i$；$e_i$；$E_{\mathrm{reb}}$ | rebuttal 任务数；第 $i$ 个任务；其结果；汇总结果 | $E_{\mathrm{reb}}=\{e_1,\dots,e_{N_t}\}$；$N_t$ 原文未给数值 |
 | $N_{\mathrm{peer}}$ | 评审–rebuttal 最大轮数 | 2 |
 | $d_{\mathrm{meta}}$；$r_{\mathrm{meta}}$；$N_{\mathrm{meta}}$ | meta-review 判决、反馈、精炼轮数 | `Accept` / `Refine`；1 |
+| 其它 $\mathcal{A}_{\cdot}$ | 原文逐一命名：$\mathcal{A}_{\mathrm{FullEng}},\mathcal{A}_{\mathrm{AblCritic}},\mathcal{A}_{\mathrm{Draft}},\mathcal{A}_{\mathrm{Reviewer}},\mathcal{A}_{\mathrm{RebPlan}},\mathcal{A}_{\mathrm{RebCoder}},\mathcal{A}_{\mathrm{Enhancer}},\mathcal{A}_{\mathrm{Meta}}$ | 子集/全集的 critic、Ablation Planner 等只有文字名，原文未给符号，本笔记不另造 |
+
+### 前置知识：读懂本节所需的背景
+
+以下几条是方法节直接调用、但本篇没有从头定义的机制：属于前作或领域惯例的部分标「本笔记补充（前置）」，本篇原文有简述的注明小节。不需要先读别的笔记。
+
+1. **ScientistOne 的 chain-of-evidence（CoE）审计**：ScientistOne（Meng et al., 2026，arXiv:2605.26340）要求生成论文里的每条 claim 都有 artifact（代码、实跑输出、参考文献）支撑，事后做四项检查——分数能否复跑、代码是否违反任务规格、引用是否幻觉、论文描述是否与代码一致（本篇 §4.2 转述，p14）。本篇把它同时当作最强基线与评测维度（Table 7），并认为它只是「事后可验证」，缺少主动扩展实验的能力（§2，p4）。**本笔记补充（前置）。**
+2. **自动科研循环**：AI Scientist 系列把「提想法 → 写代码 → 跑实验 → 写稿 → 自动评审」串成闭环，v2 用 best-first tree search 与基于评审的报告生成缓解执行不稳与写作幻觉（§2，p3–4）。本篇保留这个骨架，但把每一步换成「生成候选 + critic 判定 + 轮数上限」的同一模板，并在想法层做进化。**本笔记补充（前置）。**
+3. **消融归因**：声称「涨点来自组件 $x$」，需要把 $x$ 移除或替换后看性能是否按预期下降；只看总指标上涨，无法排除涨点来自通用训练技巧（如 EMA、label smoothing）。本篇把它做成硬门槛：Ablation Critic 判「组件拆解是否干净」，不干净就回去改方法而不是改措辞（§3.4，p8；Appendix B 的 TeCh 案例，p31）。**本笔记补充（前置）。**
+4. **rebuttal 与 meta-review 的角色**：真实会议流程里，作者用 rebuttal 回应审稿问题（可以补实验），领域主席综合稿件与讨论写 meta-review 并给出决定；两者都不是打分器，而是「要求补什么」的信息来源。本篇把这两步各做成一个 agent：rebuttal 真的去补跑实验，meta-review 决定接收还是回上游重做（§3.5–3.6，p8–9）。**本笔记补充（前置）。**
+5. **ScholarPeer 与 in-distribution 偏差**：ScholarPeer（Goyal et al., 2026，arXiv:2601.22638）是作者同组的多 agent 评审系统；本篇既用它当 Reviewer Agent 参与改稿，又用它当主评测器，于是「改稿—评分」同源，分数可能被优化过程拟合。相对地，Stanford Agentic Reviewer 是外部服务、开发期未见过，作者称其为 held-out（§4，p10）。**本笔记补充（前置）。**
+6. **可审计性**：对「论文 + 代码」这类产物，可审计指第三方只凭交付物就能复跑分数、检查代码是否绕过任务规则、核对引用是否存在、对照论文与实现。本篇的交付物是 $P^{+}$ 与 $\mathcal{C}^{+}$；但代码未公开，Table 7 的审计由系统自己的 agent 执行，外部目前只能审计论文 PDF。**本笔记补充（前置）。**
 
 ### 数据流
 
@@ -136,7 +151,22 @@ TOFU `forget10`（Llama-3.2-1B-Instruct）上，初版方法 `LFR-Engram` 已经
 
 *Figure 3（p4）：人类只给问题（左上 "Human"），其余阶段由 agent 组完成；底部 Meta-Review 的反馈回到 Idea Generator/Evaluator，形成闭环。*
 
-所有阶段共享同一个控制模式（Listing 1，p5）：**生成候选 → critic 判定 → accept 则返回 / refine 则带反馈重做 / reject 则丢弃**，每个阶段有最大轮数。
+**哪些是生成的、哪些是冻结的**——后文一直要用这张对照：
+
+| 对象 | 来源 | 在流程里的作用 |
+| --- | --- | --- |
+| $\mathcal{G}$：问题描述、原论文、代码库 | 冻结（人类给定） | 不改题、不换 benchmark、不改指标 |
+| $E_{\mathrm{base}},C_{\mathrm{base}}$ | 生成（Baseline Coding Agent 复现） | 子集阶段唯一的比较参照 |
+| 原论文报告的人类 SOTA 数字 | 冻结（论文报告值；原文未说明是否重跑人类方法） | 全集阶段的比较参照 |
+| $h,E^{h},C^{h}$ | 生成（$\mathcal{A}_{\mathrm{Coder}}$） | 想法、代码、结果 |
+| $E_{\mathrm{abl}}$ | 生成（消融计划 + 执行） | 归因证据 |
+| $P_{\mathrm{new}}$ | 生成（Initial Drafter 起草，Enhancer 后续改写） | 送审稿，也是最终论文的来源 |
+| ScholarPeer / Stanford Agentic Reviewer | 冻结（外部模型，不训练、不改权重） | 评审器；前者同时进循环 |
+| $P^{+},C^{+}$ | 生成 | $P^{+}=P_{\mathrm{new}}$、$C^{+}=C_{\mathrm{best}}$ |
+
+读法：流程里有两个比较参照——子集 baseline 是系统自己复现的（生成），全集的人类 SOTA 是论文报告值（冻结，绑定原论文的硬件与实现）；因此「相对人类 SOTA 的增益」与「相对复现 baseline 的增益」不是同一个量。
+
+论文用同一个控制模式抽象各阶段（Listing 1，p5；Table 1 里 baseline 复现与初稿写作没有 critic，是例外）：**生成候选 → critic 判定 → accept 则返回 / refine 则带反馈重做 / reject 则丢弃**，有 critic 的阶段各有最大轮数。
 
 ```text
 生成候选
@@ -176,64 +206,98 @@ Limitation Extractor 先从 $\mathcal{G}$ 中抽取一组局限；Limitation Ver
 - `Good`：稳定优于 baseline，允许放大到全集；
 - `Engineer`：有潜力但需要调参/改代码，交给 Subset Engineering Agent，最多 $N_{\mathrm{eng}}=2$ 轮；两轮后仍不是 `Good` 就当 `Bad` 剪掉。
 
-全集阶段再用 Full-Set Coding Agent 改写代码，并与**原始论文的 SOTA 结果**比较；只有全集也过线，才得到最终的 $d^{h}$。
+全集阶段再用 Full-Set Coding Agent 改写代码，并与**原始论文的 SOTA 结果**比较；只有全集也过线，才得到最终的 $d^{h}$。两个参照系可以写成（本笔记按 §3.2 p6–7 与 Table 1 p5 的文字归纳，原文未写成公式）：
 
-「想法 → 代码 → 结果」被抽象成一个统一接口（原文 §3.2，p7）：
+```math
+\Delta_{\mathrm{subset}}(h)=\mathrm{score}\big(E^{h}_{\mathrm{sub}}\big)-\mathrm{score}\big(E_{\mathrm{base}}\big),
+\qquad
+\Delta_{\mathrm{full}}(h)=\mathrm{score}\big(E^{h}_{\mathrm{full}}\big)-\mathrm{score}\big(E^{\mathrm{paper}}_{\mathrm{SOTA}}\big)
+```
+
+逐项读法：$\mathrm{score}(\cdot)$ 是原论文主表上那组指标（可以不止一个，全集阶段比较的就是整张 benchmark 网格），$E_{\mathrm{base}}$ 是系统复现的子集结果（生成），$E^{\mathrm{paper}}_{\mathrm{SOTA}}$ 是原论文报告的数字（冻结，按报告值）。两个 $\Delta$ 的参照系不同：子集 $\Delta$ 量「比我自己的复现强多少」，全集 $\Delta$ 量「比论文报告值强多少」，后者可能含复现误差或环境差异——论文没有报告复现值与报告值之间的差距，也没有规定多指标冲突时如何裁决。
+
+「想法 → 代码 → 结果」被抽象成一个统一接口（原文 Eq (2)，§3.2，p7）：
 
 ```math
 h,\mathcal{E}^{h},\mathcal{C}^{h},d^{h},r^{h}
 =\mathcal{A}_{\mathrm{Coder}}(\mathcal{G},h)
 ```
 
-逐项读法：给问题 $\mathcal{G}$ 和候选 $h$，Coder 返回想法本身、实验结果 $\mathcal{E}^{h}$、可执行代码 $\mathcal{C}^{h}$、判决 $d^{h}$ 与反馈 $r^{h}$。判决是下一阶段的分支条件，反馈是 refine 时的输入。进化与候选评估复用这个接口；选优用另一个 agent $\mathcal{A}_{\mathrm{Selector}}$（原文式 4，p8），消融另有 Ablation Planner / Coding Agent（§3.4，p8），并不都走 $\mathcal{A}_{\mathrm{Coder}}$。
+逐项读法：给问题 $\mathcal{G}$ 和候选 $h$，Coder 返回想法本身、实验结果 $\mathcal{E}^{h}$、可执行代码 $\mathcal{C}^{h}$、判决 $d^{h}$ 与反馈 $r^{h}$。判决是下一阶段的分支条件，反馈是 refine 时的输入。进化与候选评估复用这个接口；选优用另一个 agent $\mathcal{A}_{\mathrm{Selector}}$（原文 Eq (4)，p8），消融另有 Ablation Planner / Coding Agent（§3.4，p8），都不走 $\mathcal{A}_{\mathrm{Coder}}$。
 
 ### 3. 想法进化：利用轨迹，同时保留探索（§3.3，p7–8）
 
-第 0 轮执行 top-$N_{0}$ 个种子想法，得到轨迹集合 $R_{0}$。第 $k\ge 1$ 轮分两路：
+第 0 轮（$k=0$）用 $\mathcal{A}_{\mathrm{Coder}}$ 执行 top-$N_{0}$ 个种子想法，得到轨迹集合 $R_{0}$。第 $k\ge 1$ 轮分两路：
 
-- **利用（exploitation）**：Idea Evolver $\mathcal{A}_{\mathrm{Evolve}}$ 汇总历史轨迹，把好/坏结果作为反馈，生成进化后的候选集 $I_{k}$；
-- **探索（exploration）**：从 $H_{0}$ 里按 novelty 顺序取 $N_{e}$ 个**尚未评估**的种子，加入候选池，避免只在早期种子附近打转。
+- **利用（exploitation）**：Idea Evolver $\mathcal{A}_{\mathrm{Evolve}}$ 汇总历史轨迹 $R_{<k}=\bigcup_{i=0}^{k-1}R_{i}$，把成功结果（$d^{h}=\mathrm{Good}$）与失败日志（$d^{h}=\mathrm{Bad}$）都当反馈，生成 $N_{k}$ 个进化想法组成 $I_{k}$；
+- **探索（exploration）**：从 $H_{0}$ 里按 novelty 降序取 $N_{e}$ 个**尚未评估**的种子，记作 $H_{0}^{(k)}\subset H_{0}$，加入候选池，避免只在早期种子附近打转。
 
-候选池是 $\mathcal{H}_{k}=I_{k}\cup H_{0}^{(k)}$；每个候选都走一遍 $\mathcal{A}_{\mathrm{Coder}}$，得到 $R_{k}$。终止条件是累计 $S$ 个 $d^{h}=\mathrm{Good}$ 的成功想法，或达到最大轮数 $K$（原文 §3.3，p8）：
+候选池是 $\mathcal{H}_{k}=I_{k}\cup H_{0}^{(k)}$；每个候选都走一遍 $\mathcal{A}_{\mathrm{Coder}}$（原文 Eq (3)，p7）：
+
+```math
+R_{k}=\Big\{\big(h,\mathcal{E}^{h},\mathcal{C}^{h},d^{h},r^{h}\big)\;\Big|\;
+h,\mathcal{E}^{h},\mathcal{C}^{h},d^{h},r^{h}
+=\mathcal{A}_{\mathrm{Coder}}(\mathcal{G},h),\ h\in\mathcal{H}_{k}\Big\}
+```
+
+逐项读法：这是「一轮全部轨迹」的定义；竖线右边每个元素就是 Eq (2) 的一次调用，条件 $h\in\mathcal{H}_{k}$ 说明本轮只跑候选池里的想法，$R_{k}$ 会成为下一轮 $\mathcal{A}_{\mathrm{Evolve}}$ 的输入。
+
+终止条件是累计 $S$ 个 $d^{h}=\mathrm{Good}$ 的成功想法，或达到最大轮数 $K$（原文 §3.3，p7 的行内条件，未编号；逐项读法见下）：
 
 ```math
 \sum_{i=0}^{k}\sum_{h\in\mathcal{H}_i}\mathbb{I}(d^{h}=\mathrm{Good})\ge S
 ```
 
-逐项读法：外层 $i$ 遍历第 0 到第 $k$ 轮，内层遍历该轮候选池 $\mathcal{H}_{i}$，$\mathbb{I}(\cdot)$ 是「判决为 `Good`」的指示函数；累计成功数达到 $S$ 就停。配置里 $S=4$、$K=4$，每轮评估 2 个候选（1 个种子 + 1 个进化想法，Appendix A.2，p30）。如果到 $K$ 轮一个成功都没有，整个任务终止，不写论文。
+逐项读法：外层 $i$ 遍历第 0 到第 $k$ 轮，内层遍历该轮候选池 $\mathcal{H}_{i}$，$\mathbb{I}(\cdot)$ 是「判决为 `Good`」的指示函数；累计成功数达到 $S$ 就停。配置里 $S=4$、$K=4$，$k\ge1$ 的每轮评估 2 个候选（1 个种子 + 1 个进化想法，Appendix A.2，p30），即 $N_{e}=1$；$N_{0}$ 与 $N_{k}$ 原文未给数值。如果到 $K$ 轮一个成功都没有（$\sum_{i=0}^{K}\sum_{h\in\mathcal{H}_i}\mathbb{I}(d^{h}=\mathrm{Good})=0$），整个任务终止，不写论文。
 
-找到至少一个成功想法后，$\mathcal{A}_{\mathrm{Selector}}$ 比较所有 `Good` 想法在全集上的指标与日志，选出 $h_{\mathrm{best}}$。这一步没有新实验，只是跨候选比较。
+原文这两处的下标不自洽，读时不要替它补全：正文说第 0 轮只执行 top-$N_{0}$ 个种子，但 $R_{0}$ 写成 $h\in H_{0}$，终止式第 0 项也遍历 $H_{0}$；按 $H_{0}$ 的字面含义（$N_{\mathrm{seed}}$ 个种子）会把没跑过的种子算进来，按上下文应理解为「实际执行过的那部分」。
+
+找到至少一个成功想法后，$\mathcal{A}_{\mathrm{Selector}}$ 比较所有 `Good` 想法在**全集**上的指标与执行日志，选出 $h_{\mathrm{best}}$（原文 Eq (4)，p8）：
+
+```math
+h_{\mathrm{best}},E_{\mathrm{best}},C_{\mathrm{best}}
+=\mathcal{A}_{\mathrm{Selector}}\Big(\mathcal{G},\big\{(h,\mathcal{E}^{h},\mathcal{C}^{h})\;\big|\;d^{h}=\mathrm{Good}\big\}\Big)
+```
+
+逐项读法：候选集只含 $d^{h}=\mathrm{Good}$ 的想法，且原文限定为在全集上评估过的那批，所以用的是全集结果而不是子集结果；这是一次跨候选比较，不产生新实验，也不做统计检验。
 
 ### 4. 消融：把「涨点」拆成可归因的组件（§3.4，p8）
 
-Ablation Planner 针对 $h_{\mathrm{best}}$ 生成 $N_{p}$ 个可执行消融计划；Ablation Coding Agent 在每个计划上改 $C_{\mathrm{best}}$ 并执行，得到 $E_{\mathrm{abl}}$。Ablation Critic 判断「组件拆解是否干净」：
+Ablation Planner 针对 $h_{\mathrm{best}}$ 生成 $N_{p}$ 个可执行消融计划 $\{p_1,\dots,p_{N_p}\}$；Ablation Coding Agent 在每个计划上改 $C_{\mathrm{best}}$ 并执行，得到单个结果 $c_i$，汇总为 $E_{\mathrm{abl}}=\{c_1,\dots,c_{N_p}\}$。Ablation Critic $\mathcal{A}_{\mathrm{AblCritic}}$ 判断「组件拆解是否干净」，输出判决 $d_{\mathrm{abl}}$ 与反馈 $r_{\mathrm{abl}}$：
 
-- `Good`：$h_{\mathrm{best}}$ 定稿，进入写作；
-- `Refine`：说明某些组件可能冗余/反效果，交给 Full-Set Engineering Agent 生成 $h_{\mathrm{new}}$，最多 $N_{\mathrm{abl}}=1$ 轮。
+- $d_{\mathrm{abl}}=\mathrm{Good}$：$h_{\mathrm{best}}$ 定稿，进入写作；
+- $d_{\mathrm{abl}}=\mathrm{Refine}$：说明某些组件可能冗余/反效果，由 Full-Set Engineering Agent $\mathcal{A}_{\mathrm{FullEng}}$ 按 $r_{\mathrm{abl}}$ 生成 $h_{\mathrm{new}},E_{\mathrm{new}},C_{\mathrm{new}}$，最多 $N_{\mathrm{abl}}=1$ 轮。
 
-这里有一个**防回归检查**：只有当 $E_{\mathrm{new}}$ 被 Result Comparison Agent 判为严格优于 $E_{\mathrm{best}}$ 时，才把 $(h_{\mathrm{best}},E_{\mathrm{best}},C_{\mathrm{best}})$ 替换成新版本；否则保留旧版本。发生替换才重新跑消融。
+这里有一个**防回归检查**（本笔记按 §3.4 p8 与 §3.6 p9 的文字归纳成公式，原文未编号）：
+
+```math
+(h_{\mathrm{best}},E_{\mathrm{best}},C_{\mathrm{best}})\leftarrow(h_{\mathrm{new}},E_{\mathrm{new}},C_{\mathrm{new}})
+\quad\text{当且仅当}\quad E_{\mathrm{new}}\succ E_{\mathrm{best}}
+```
+
+逐项读法：$\succ$ 是 Result Comparison Agent 给出的「严格更优」判断（§3.6 写作 strictly superior），不是统计检验；多指标不一致时怎么裁决，原文未说明。只有发生替换才重新跑消融规划，否则保留旧版本、旧结果。
 
 消融是全文最有工程借鉴价值的部分：它不只问「新方法是否涨点」，还问「涨点是否来自我声称的那个组件」。Appendix B 的 TeCh 案例（p31）里，DMC-TeCh 赢了 5/6 个指标，但增益主要来自 EMA + label smoothing，于是被拒绝算作 multi-core 架构的贡献。
 
 ### 5. 写作、模拟评审与 rebuttal（§3.5，p8–9）
 
-Initial Drafter（集成了 PaperOrchestra）把 $h_{\mathrm{best}}$、主结果 $E_{\mathrm{best}}$、消融 $E_{\mathrm{abl}}$ 合成一篇会议格式的稿子 $P_{\mathrm{new}}$。
+Initial Drafter $\mathcal{A}_{\mathrm{Draft}}$（集成了 PaperOrchestra）把 $h_{\mathrm{best}}$、主结果 $E_{\mathrm{best}}$、消融 $E_{\mathrm{abl}}$ 合成一篇会议格式的稿子 $P_{\mathrm{new}}$。
 
-然后 Peer Reviewer（即 ScholarPeer）按 ICLR 的 1–10 分制评审，给出 strengths / weaknesses / questions / $s_{\mathrm{review}}$。分数低于阈值（论文举的例子是 8）就进入 rebuttal：
+然后 Peer Reviewer $\mathcal{A}_{\mathrm{Reviewer}}$（即 ScholarPeer）只看稿子 $P_{\mathrm{new}}$——不看代码与日志——按 ICLR 的 1–10 分制评审，输出 strengths / weaknesses / questions / $s_{\mathrm{review}}\in[1,10]$。分数低于接受阈值（原文写 "e.g., 8"，配置表也取 8）就进入 rebuttal：
 
-1. Rebuttal Planner 把审稿意见拆成 $N_{t}$ 个补充实验任务；
-2. Rebuttal Coding Agent 在 $C_{\mathrm{best}}$ 上实现并执行每个任务，得到 $E_{\mathrm{reb}}$；
-3. Paper Enhancer 把审稿意见与补充结果写回稿子，更新叙述、表格与图；
-4. 再送 Reviewer，最多 $N_{\mathrm{peer}}=2$ 轮。
+1. Rebuttal Planner $\mathcal{A}_{\mathrm{RebPlan}}$ 把审稿意见 $R_{\mathrm{new}}$ 拆成 $N_{t}$ 个补充实验任务 $\{t_1,\dots,t_{N_t}\}$；
+2. Rebuttal Coding Agent $\mathcal{A}_{\mathrm{RebCoder}}$ 在 $C_{\mathrm{best}}$ 上实现并执行每个 $t_i$，得到 $e_i$，汇总为 $E_{\mathrm{reb}}=\{e_1,\dots,e_{N_t}\}$；
+3. Paper Enhancer $\mathcal{A}_{\mathrm{Enhancer}}$ 把 $R_{\mathrm{new}}$ 与 $E_{\mathrm{reb}}$ 写回稿子，更新叙述、表格与图；
+4. 再送 Reviewer，最多 $N_{\mathrm{peer}}=2$ 轮，直到 $s_{\mathrm{review}}\ge 8$ 或预算用完。
 
-rebuttal **不是改文字**，而是「审稿人问什么就补做什么实验」；这是它与普通「LLM 改稿」最大的区别。
+rebuttal **不是改文字**，而是「审稿人问什么就补做什么实验」；这是它与普通「LLM 改稿」最大的区别。又因为评审器的输入只有稿子（§3.5 的流程如此），补跑的实验必须先被 Enhancer 写进正文/表格，才可能改变分数。
 
 ### 6. Meta-review：最后一道门（§3.6，p9）
 
-Meta-Review Agent 同时看稿子 $P_{\mathrm{new}}$ 与评审 $R_{\mathrm{new}}$，输出 $d_{\mathrm{meta}}\in\{\mathrm{Accept},\mathrm{Refine}\}$ 和 meta-critique $r_{\mathrm{meta}}$。
+Meta-Review Agent $\mathcal{A}_{\mathrm{Meta}}$ 同时看稿子 $P_{\mathrm{new}}$ 与评审 $R_{\mathrm{new}}$，输出 $d_{\mathrm{meta}}\in\{\mathrm{Accept},\mathrm{Refine}\}$ 和 meta-critique $r_{\mathrm{meta}}$。
 
-- `Accept`：定稿，输出 $P^{+}=P_{\mathrm{new}}$、$\mathcal{C}^{+}=C_{\mathrm{best}}$。
-- `Refine`：说明 meta-reviewer 发现了算法/经验上的关键弱点；用 $r_{\mathrm{meta}}$ 指导 Full-Set Engineering Agent 改 $h_{\mathrm{best}}$，得到新的 $h_{\mathrm{new}}/E_{\mathrm{new}}/C_{\mathrm{new}}$。只有 $E_{\mathrm{new}}$ 严格优于 $E_{\mathrm{best}}$ 才更新核心状态；更新后重跑消融、重写、再审。最多 $N_{\mathrm{meta}}=1$ 轮；如果 refinement 没有超过 baseline，就丢弃，用之前的 $P_{\mathrm{new}}/C_{\mathrm{best}}$ 结束。
+- `Accept`：定稿，输出 $P^{+}=P_{\mathrm{new}}$、$\mathcal{C}^{+}=C_{\mathrm{best}}$。这里的 Accept 是「达到作者设定的 venue bar」这一内部判定，不是真实会议录用。
+- `Refine`：说明 meta-reviewer 发现了算法/经验上的关键弱点；用 $r_{\mathrm{meta}}$ 指导 Full-Set Engineering Agent 改 $h_{\mathrm{best}}$，得到新的 $h_{\mathrm{new}}/E_{\mathrm{new}}/C_{\mathrm{new}}$。只有 $E_{\mathrm{new}}$ 严格优于 $E_{\mathrm{best}}$ 才更新核心状态；因为想法本身变了，下游的消融规划与执行、重写稿、再评审都要重跑。最多 $N_{\mathrm{meta}}=1$ 轮；如果这次精炼没有严格优于当前的 $E_{\mathrm{best}}$（原文写 "fails to outperform the baseline"），就丢弃，用之前的 $P_{\mathrm{new}}/C_{\mathrm{best}}$ 结束。
 
 ### 与已有方法的结构差异
 
@@ -244,6 +308,11 @@ Meta-Review Agent 同时看稿子 $P_{\mathrm{new}}$ 与评审 $R_{\mathrm{new}}
 | ScholarPeer | 多 agent 评审打分 | 把评审接成「补实验再改稿」的闭环 |
 | AutoSOTA | 单指标代码/超参搜索 | 整张 benchmark 网格、多指标、组件级归因 |
 | ScientistOne | chain-of-evidence 与完整性审计 | 主动的分析扩展（全集放大、进化、消融） |
+
+### 延伸阅读
+
+- 「谁在进化」这一层：本篇的 harness 固定，进化的只是任务内的想法与代码。同机构改 harness / 自进化机制的相邻系统见 [RRSI](../2609.24972-v3-rrsi/note.md) 与 [Harness²](../2610.14224-v1-harness2/note.md)，只是延伸对照，不是读懂本节的前提。
+- 评审器本身的方法细节见 ScholarPeer（Goyal et al., 2026，arXiv:2601.22638）；本篇只把它当作一个现成的多 agent 评审器使用。
 
 ---
 
@@ -256,7 +325,7 @@ Meta-Review Agent 同时看稿子 $P_{\mathrm{new}}$ 与评审 $R_{\mathrm{new}}
 3. **与人类已接收论文比**：ScholarPeer 上总体 7.5 vs 人类会议已接收论文的 6.2–6.9，Stanford 上 5.7 vs 5.2–6.1。分 venue 看，ICLR 与 NeurIPS 的 Stanford 只高 0.1–0.2 分；**ICML 的 Stanford 反而低 0.4 分**（5.7 vs 6.1）。而且 4 vs 5、33 vs 38、49 vs 64 是不同论文集合的均值，不是配对比较。
 4. **与 AutoSOTA 比：总体赢，ICLR 输**：成功任务上的相对提升，总体中位数/均值 7.7/25.2 vs 2.7/7.5，NeurIPS 子集 7.0/13.9 vs 3.7/8.5；但 ICLR 子集是 2.2/3.8 vs 5.0/7.2，接近腰斩，而正文只写 "performance drops slightly"。
 5. **部件消融**：rebuttal 第一轮收益最大（ScholarPeer +1.7 分、+32.7 个百分点；Stanford +0.2 分、+24.5 个百分点）；第二轮 ScholarPeer 继续升到 7.6，但 Stanford 接受率从 73.5% 降到 69.4%，是 in-distribution 过拟合的迹象。想法进化的收益在 Round 1 之后迅速变小，最终最佳想法 27/49（55.1%）来自进化、22/49 来自种子。
-6. **产物侧**：DynaSpec-RAG 在 7 个 zero-shot 时序基准上的平均 MSE 0.1892，略好于最强的 TS-RAG 0.1940（约 2.5%），但 **Electricity 一项退步**（0.1135 vs 0.1120）；Table 7 的四个完整性维度在 49 篇上全过（分数可复跑、0 规格违规、0 幻觉引用、方法与代码一致），但审计由系统自己的 Coding Agent 执行。
+6. **产物侧**：DynaSpec-RAG 在 7 个 zero-shot 时序基准上的平均 MSE 0.1892，略好于最强的 TS-RAG 0.1940（约 2.5%），但 **Electricity 一项退步**（0.1135 vs 0.1120）；Table 7 的四个完整性维度全过（分数可复跑 49/49、0/49 规格违规、引用核查 0/1814（1814 条引用中 0 条幻觉）、方法与代码一致 49/49），但审计由系统自己的 Coding Agent 执行。
 
 | Framework | # Papers | ScholarPeer Avg. | ScholarPeer Accept | Stanford Avg. | Stanford Accept |
 | --- | ---: | ---: | ---: | ---: | ---: |

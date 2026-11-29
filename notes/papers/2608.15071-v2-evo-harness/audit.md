@@ -377,3 +377,66 @@ Table 6 的「easier-to-improve tasks」也应当这样读：WebArena 的有状�
 - 原「局限与待确认问题」完整版（作者承认 2 条 + 读者判断 10 条）；
 - 原「与本仓库其他条目的关系」完整表、00192 两点核对与未读相邻条目；
 - 原「一句话总结」。
+
+## 2026-11-28 方法自足与公式复核
+
+**基准**：官方 v2 PDF，16 页，891,904 B，sha256 `41476396f4eab1517395672cc204db8915ae4f41ed363bfa0915b5f81b4824e5`（与 2026-11-18 记录一致，未换版本）。本轮重读 p3–p5 的方法全文（§3.1–3.4、Algorithm 1）与附录 E/F，公式按 PDF 矢量文本逐字符核对；编号以印刷版为准。
+
+**核对的公式**（页/式号 → 结论）：
+
+| 式号 | 页 | 内容 | 结论 |
+| --- | --- | --- | --- |
+| Eq (1) | p3 | $\mathcal{H}_i=\{h_i^1,\dots,h_i^{n_i}\}$ | 一致 |
+| Eq (2) | p3 | $S_{i,j}=\mathrm{Select}(x_{i,j},\mathcal{H}_i;b)$，$\lvert S\rvert\le b$ | 一致；$b$ 原文明确是 injection budget，旧笔记写「原文未定义该符号名称」有误，已改 |
+| Eq (3) | p4 | $\tilde{x}_{i,j}=\mathrm{Inject}(x_{i,j},S_{i,j})$ | 一致；旧笔记未标式号，已补 |
+| Eq (4) | p4 | $(\tau,y,f)=\mathcal{A}(\tilde{x})$ | 一致；已补式号 |
+| Eq (5) | p4 | $c_{i,j}=(x,\tau,y,f)$ | 一致 |
+| Eq (6) | p4 | $r_{i,j}=\mathrm{Reflect}(c_{i,j})$，仅失败/负反馈 | 旧笔记只有文字，已补公式并把条件写在公式块外 |
+| Eq (7) | p4 | $r=(\text{lesson},\text{trigger},\text{evidence},\text{scope\_hint})$ | 一致 |
+| Eq (8) | p4 | $R_i=\{r_{i,j}\}_{j=1}^{m_i}$ | 旧笔记未收，已补；注明实际只含失败条目 |
+| Eq (9) | p4 | $O_i=\mathrm{Evolver}(\mathcal{H}_i,R_i)$ | 旧笔记未收，已补 |
+| Eq (10) | p4 | $o=\pi_{\mathrm{evolve}}(r,\mathcal{H}_i,R_i)$，$o\in\{\mathrm{ADD},\mathrm{MERGE},\mathrm{REVISE},\mathrm{SKIP}\}$ | 一致（顺序、参数齐全） |
+| Eq (11) | p4 | $\mathcal{H}_{i+1}=\mathrm{ApplyEdits}(\mathcal{H}_i,O_i)$ | 一致 |
+
+Algorithm 1（p5）逐行核对：输入含 $\mathcal{H}_1$；第 3 行 $R_i\leftarrow\varnothing$；第 12–14 行为 $O_i^{\mathrm{type}}=\mathrm{CompileTaskType}(\mathcal{H}_i,R_i)$、$O_i^{\mathrm{cross}}=\mathrm{CompileCrossTask}(\mathcal{H}_i,R_i)$、$O_i=O_i^{\mathrm{type}}\cup O_i^{\mathrm{cross}}$；第 17 行输出 $\mathcal{H}_{K+1}$ 与 task results。旧笔记的数据流列表漏了输入、清空与两个中间编辑集，已补。**伪代码第 9 行无条件 `Reflect` 与 §3.2/Eq (6) 的「仅失败或负反馈」仍不一致**，保留原有提示，并新增一条：原文没说两个 compile 是并行还是串行、是否互相看到对方本轮的编辑。
+
+**新增的前置知识**（`### 前置知识：读懂本节所需的背景`，9 条，全部标「本笔记补充（前置）」）：harness 的一般定义；本篇 harness 只是技能条目（§3.1 引文）；冻结模型只改外部状态的含义；RSI 的「提议—评估—采纳—部署」；为何用任务流而非固定训练集（Figure 2a/2b）；四步（选择—注入—执行—编译）各做什么；为什么四步必须闭环（与 Table 3 消融的对应）；verifier/负反馈在候选产生与 `evidence` 中的作用（Eq 6、Table 4）；Self-Harness / RRSI / HarnessX 的一句话定位。其中 RSI 术语与三个对照方法的细节来自本仓库 00198/00212/00199 笔记，**不是原文内容**；原文只把设定称为 online harness learning，未使用 RSI 一词。
+
+**其他修改**：核心想法末尾加一句到方法的衔接；「与已有方法的结构差异」原表与「核心想法」的表重复，压缩为一段（可写对象轴），保留原表在核心想法；删除方法节内「现有笔记没有记录……」这类自指表述，改为「原文未给……」；方法末尾新增「延伸阅读」（只作定位，不构成理解前提）；符号表补 $\mathcal{H}_1$、$\mathrm{Evolver}$、$O_i^{\mathrm{type}}/O_i^{\mathrm{cross}}$，并把 $R_i$ 写成 Eq (8) 的形式。
+
+**符号核对**：方法节公式实际出现的符号（$\mathcal{H},h,n,S,b,\tilde x,\mathcal{A},\tau,y,f,c,r,R,\pi_{\mathrm{evolve}},\mathrm{Evolver},o,O,\mathrm{ApplyEdits}$ 等）均已入表。任务模板提到的 $M,u,p$ 在本篇方法与算法中**不存在**，未强行添加。
+
+**仍无法确认**：候选记忆的序列化格式；`scope_hint` 的取值集合；$b$ 的具体数值；初始 harness 是否为空（原文只说 $\mathcal{H}_1$ 是输入，仓库默认关闭 seed skills）；两个 compile 步骤的执行顺序与可见性；附录 E 的 NEW/ENHANCE/NONE 与 Eq (10) 四词表的映射。以上均按「原文未说明」处理，未补数字或机制。
+
+## 2026-11-28 独立复核（二次审计）
+
+**基准**：`/tmp/opencode/pdfs/2608.15071-v2-evo-harness.pdf`，16 页；sha256 `41476396f4eab1517395672cc204db8915ae4f41ed363bfa0915b5f81b4824e5`。读 p.3–5（§3.1–3.4、Eq 1–11、Algorithm 1）、p.6（Table 1）、p.7（Table 3）、p.13（附录 E/F）。**只改方法节一句，主要结果数字未动。**
+
+**确认**：
+
+- Eq (1) $\mathcal H_i=\{h_i^1,\dots,h_i^{n_i}\}$；Eq (2) $S_{i,j}=\mathrm{Select}(x_{i,j},\mathcal H_i;b)$、$|S_{i,j}|\le b$；Eq (3) $\tilde x_{i,j}=\mathrm{Inject}(x_{i,j},S_{i,j})$；Eq (4) $(\tau,y,f)=\mathcal A(\tilde x)$；Eq (5) $c=(x,\tau,y,f)$；Eq (6) $r_{i,j}=\mathrm{Reflect}(c_{i,j})$ 且仅在失败/负反馈时；Eq (7) 四字段；Eq (8) $R_i=\{r_{i,j}\}_{j=1}^{m_i}$；Eq (9) $O_i=\mathrm{Evolver}(\mathcal H_i,R_i)$；Eq (10) $o=\pi_{\mathrm{evolve}}(r,\mathcal H_i,R_i)$、$o\in\{\mathrm{ADD},\mathrm{MERGE},\mathrm{REVISE},\mathrm{SKIP}\}$；Eq (11) $\mathcal H_{i+1}=\mathrm{ApplyEdits}(\mathcal H_i,O_i)$——全部与 p.3–4 一致。
+- Algorithm 1（p.5）：输入 $\{B_1,\dots,B_K\}$、$\mathcal A$、$\mathcal H_1$；第 3 行 $R_i\leftarrow\varnothing$；第 12–14 行两个 compile 与并集；第 17 行输出 $\mathcal H_{K+1}$，均与笔记一致。
+- **「只有失败/负反馈才产生候选」**：§3.2 与 Eq (6) 明确限定失败或负反馈；Algorithm 1 第 9 行却对每个任务无条件 `Reflect`。笔记已把这一矛盾写在方法节（「机制描述以 §3.2 为准」），本轮复核确认该提醒正确且必要，不是笔记的误读。
+- 主要结果复核未发现数字变化：Table 1 五行基线 + Evo-Harness、Table 3 的 No Propose/General/Topic、Table 4 的 Self-Generated/Minimal/Standard 均与原文一致。
+
+**本轮修正**：
+
+- 候选记忆小节把「附录 E.1 的 NEW/ENHANCE/NONE 与 Eq (10) 四词表不对应」补全为：E.1 用 NEW/ENHANCE/NONE，E.2 的 curator prompt 用 ACCEPT/MERGE/SKIP，两者都与 Eq (10) 的 ADD/MERGE/REVISE/SKIP 不完全对应。原句只拿 solver 侧 prompt 比 evolver 侧公式，漏了 E.2 这层更直接的差异。
+
+**仍无法确认**：候选记忆的序列化格式；`scope_hint` 取值集合；$b$ 的数值；初始 harness 内容；两个 compile 的并行/串行与可见性；E.1/E.2 的动词表与 Eq (10) 的映射。`doc_lint` 无问题（独立公式块 8、行内公式 105）。
+
+## 2026-11-29 第三轮独立审计
+
+**基准**：`/tmp/opencode/pdfs/2608.15071-v2-evo-harness.pdf`，16 页，sha256 `41476396f4eab1517395672cc204db8915ae4f41ed363bfa0915b5f81b4824e5`。本轮按 PDF 文本层核对 Eq (1)–(11)（p3–5）、Algorithm 1（p5）、Table 1/2/3/4（p6–8）、Figure 5/6（p7–8）与附录 F 的默认值；未运行代码、未复现。
+
+**确认**：
+
+- Eq (1) 的 $\mathcal H_i$、Eq (2) 的 $S_{i,j}=\operatorname{Select}(x_{i,j},\mathcal H_i;b)$、Eq (3) 的注入、Eq (4)–(5) 的执行与 context、Eq (6)–(7) 的 reflection、Eq (8)–(11) 的 evolver 与 ApplyEdits 均一致。
+- Algorithm 1 第 9 行对每个任务都写 `Reflect`，而 §3.2 与 Eq (6) 只在失败/负反馈时产生候选——笔记已把这处伪代码与正文的不一致写明。
+- Table 1（p6）8 行全录一致；Table 2（p7）模型消融的 All +3.7/+4.5/+3.8/+1.1/+0.8 与 PTE +7.2/+9.8/+9.8/+4.2/+0.8 一致；Table 3 的 No Propose 33.28/65.33、General Only 30.28/66.67、Topic Only 33.70/64.33 与 full 34.02/67.00 一致；Table 4 的 Self-Generated 27.96/61.67、Minimal 29.86/67.33、Standard 34.02/67.00 一致。
+- Figure 5 的 68.8/73.4/75.0 与 Figure 6 的 Opus Cross 76.0/Same 75.3/No-Evolve 70.7、Sonnet 55.3/55.7/58.0 一致。
+- 附录 F 的 batch 16、general 5、每 topic 5、selector Claude Sonnet 4.5 一致；总 API 成本约 $100K、单次 run 2–8 小时一致。
+
+**修正**：无。原文 Table 2 的 Δ 列与显示值相减偶尔差 0.1（Kimi 的 All 印 +1.1、按 23.9−22.9 为 +1.0），上一轮已记录；本轮保留原文 Δ 不代为改数。
+
+**仍无法确认**：候选记忆的序列化格式；`scope_hint` 取值集合；$b$ 的数值；初始 harness 内容；两个 compile 的并行/串行与可见性；附录 E.1/E.2 的 NEW/ENHANCE/NONE、ACCEPT/MERGE/SKIP 与 Eq (10) 四词表的映射。本轮 `doc_lint`：独立公式块 8、行内公式 105，无问题。

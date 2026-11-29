@@ -60,7 +60,7 @@ Muon 的更新矩阵接近满秩，权重奇异值容易一起长大；注意力
 
 已有的两种办法都卡在「前向」里：logit soft-cap 在点积之后才截断，数值问题已经发生；QK-Norm 要归一化 K，可 MLA 推理时只保留压缩 latent，K 根本不物化。
 
-QK-Clip 换了个位置：它不改当前 step 的前向，而是在优化器更新完权重之后，用「这个 batch 里每个头的最大 logit」当反馈，把 Q/K 投影乘一个小因子。因为 logit 对 $W_q$、$W_k$ 是双线性的，Q 乘 $\gamma^\alpha$、K 乘 $\gamma^{1-\alpha}$，点积大约乘 $\gamma$，下一步的最大 logit 就被拉回阈值 $\tau$。代价是它只对下一步生效——当前 step 已经发生的 logit 不会被救回来。
+QK-Clip 换了个位置：它不改当前 step 的前向，而是在优化器更新完权重之后，用「这个 batch 里每个头的最大 logit」当反馈，把 Q/K 投影乘一个小因子。因为 logit 对 $W_q$、$W_k$ 是双线性的，Q、K 各乘 $\sqrt{\gamma}$ 就能让点积乘 $\gamma$（K2 的逐头版把 $\gamma$ 换成 $\gamma_h$，MLA 还要拆成三分量分别缩，见方法节），下一步的最大 logit 就被拉回阈值 $\tau$。代价是它只对下一步生效——当前 step 已经发生的 logit 不会被救回来。
 
 ### 为什么按头、按 MLA 分量裁
 
@@ -99,26 +99,33 @@ MuonClip 的证据是 Figure 2：vanilla Muon 在 9B 激活 / 53B 总参的中�
 | 符号 | 含义 | 维度 / 取值 |
 | --- | --- | --- |
 | $h$ | 注意力头下标 | K2 共 64 头 |
-| $d$ | 每个头的打分缩放维度 | 原文未定义；按上下文理解为 head dim |
+| $d$ | 每个头的打分缩放维度 | 原文未定义；DeepSeek-V3 的分母是 $\sqrt{d_h+d_h^R}$ |
 | $\mathcal{B}$ | 一个 batch 的样本集合 | 原文未给大小 |
 | $\mathbf{X}$ | batch 中的一个样本 | — |
 | $i,j$ | token 位置下标 | — |
 | $\mathbf{Q}_i^h,\mathbf{K}_j^h$ | 第 $h$ 头在位置 $i$/$j$ 的 query / key 向量 | 原文未给维度 |
 | $S_\max^h$ | 第 $h$ 头在一个 batch 内的最大注意力打分 | 标量 |
+| $S_\max$ | 全头最大打分，naive（全头一起裁）版本用它 | $S_\max=\max_h S_\max^h$ |
 | $\tau$ | QK-Clip 的阈值 | K2 取 100 |
-| $\alpha$ | Q/K 缩放分配指数 | 0.5（MHA 写法） |
+| $\alpha$ | Q/K 缩放分配指数 | 0.5（原文说「typically」） |
+| $\gamma$ | 全头共用的缩放因子 | $(0,1]$ |
 | $\gamma_h$ | 第 $h$ 头的缩放因子 | $(0,1]$ |
 | $\mathbf{W}_q^h,\mathbf{W}_k^h$ | 第 $h$ 头的 Q / K 投影权重 | 原文未给形状 |
 | $\mathbf{W}_t$ | 第 $t$ 步（及上一步 $\mathbf{W}_{t-1}$）的权重 | 与梯度同形 |
 | $\mathbf{M}_t$ | 第 $t$ 步的动量 | 与权重同形 |
 | $\mathbf{G}_t$ | 第 $t$ 步的梯度 | 与权重同形 |
-| $\mu$ | momentum 系数 | 原文未给数值 |
+| $\mu$ | momentum 系数 | 前作取 0.95；K2 未给 |
 | $\mathbf{O}_t$ | 正交化后的更新 | 与权重同形 |
 | $n,m$ | 被更新权重矩阵的两个维度 | 原文未定义；按上下文理解为行数、列数 |
 | $\mathrm{NewtonSchulz}(\cdot)$ | Newton–Schulz 正交化 | — |
+| $T$ | Newton–Schulz 迭代步数 | 前作取 5；K2 未给 |
+| $a,b,c$ | Newton–Schulz 五次多项式系数 | 前作取 3.4445 / −4.7750 / 2.0315；K2 未给 |
 | $\eta$ | 学习率 | 预训练 $2\times10^{-4}\to2\times10^{-5}$，退火 $2\times10^{-5}\to7\times10^{-6}$ |
 | $\lambda$ | weight decay | 0.1 |
-| $q_C,k_C,q_R,k_R$ | MLA 中头相关的压缩 Q/K 分量与 RoPE Q/K 分量 | 原文未给维度 |
+| $q_C,k_C,q_R,k_R$ | MLA 中逐头的压缩 Q/K 分量与 RoPE Q/K 分量（$k_R$ 无头下标、全头共享） | 原文未给维度 |
+| $\mathbf{W}_{qc},\mathbf{W}_{kc},\mathbf{W}_{qr},\mathbf{W}_{kr}$ | 产生上述四个分量的投影权重（Algorithm 1 的记号） | 原文未给形状 |
+| $d_h,d_c,d_h^R$ | MLA 的每头维度、KV 压缩秩、RoPE 维度（DeepSeek-V3 记号） | K2 未给数值 |
+| $\mathbf{c}_t^{KV},\mathbf{c}_t^Q$ | MLA 每层的 KV / Q 压缩 latent | 原文未给维度 |
 | $x$ | RL 中的问题 | — |
 | $L_{\mathrm{RL}}(\theta)$ | RL 目标函数 | 标量 |
 | $\mathcal{D}$ | 问题分布 | — |
@@ -128,8 +135,37 @@ MuonClip 的证据是 Figure 2：vanilla Muon 在 9B 激活 / 53B 总参的中�
 | $\bar r(x)$ | $K$ 条回答的平均奖励 | 标量 |
 | $\tau$（RL） | 平方误差目标的正则系数 | 原文只写 $\tau>0$；与 QK-Clip 的阈值同名但含义不同 |
 | $\theta$ | 策略参数 | — |
-| $\mathbb{E}$ | 对问题分布的期望 | — |
+| $\mathbb{E}$ | 对问题分布（及旧策略采样）的期望 | — |
 | $\pi_\theta,\pi_{\mathrm{old}}$ | 当前策略、采样时的旧策略 | — |
+| $\rho$ | 重要性比率 $\pi_\theta/\pi_{\mathrm{old}}$（PPO/GRPO 用） | — |
+| $A$ | 优势：PPO 由价值网络估计，GRPO 用组内标准化奖励 $\hat A_i$ | — |
+| $\mathrm{std}(\cdot)$ | 组内标准差（GRPO 用它除优势；K2 不用） | — |
+| $\epsilon$ | PPO/GRPO 的 clip 范围 | 原文未给（K2 不用） |
+| $b_i,\gamma_b$ | DeepSeek-V3 无辅助损失负载均衡的专家偏置与更新步长 | 本笔记只用到「过载 $-\gamma_b$、欠载 $+\gamma_b$」的形式 |
+| $u_t,N_r$ | MoE 层输入、路由专家总数 | K2 的 $N_r=384$ |
+
+### 前置知识：读懂本节所需的背景
+
+标「本笔记补充（前置）」的条目不是 K2 的贡献；原文有简述的按原文页/节为准，只有前作定义的注明前作版本——不需要先去读它们。K2 直接沿用的两块骨架（MLA、DeepSeekMoE）在 §2.3 只有一句话，下面补到「能读懂 §1 与 §4」为止。
+
+**① Muon 与 Moonlight**（本笔记补充（前置）；K2 §2.1 p3 与 Algorithm 1 p4 只给最终式，迭代细节来自 Moonlight，即 K2 的 [47]，其又沿用 Jordan 的设定）：Muon 只作用于隐藏层的 2D 权重矩阵，embedding、LM head、norm 参数按 Moonlight 的做法仍交给 AdamW（K2 的 Algorithm 1 只写「for each weight $W\in\mathbb{R}^{n\times m}$」，1D 参数与 embedding/head 用什么，K2 没有说明）。做法是对动量矩阵做近似正交化，让更新的奇异值都接近 1、有效秩接近满秩；AdamW 是逐元素自适应，更新谱偏斜、有效秩低。K2 没写 `NewtonSchulz` 内部，它是把 $\mathbf{M}$ 的极因子 $UV^\top$（$\mathbf{M}=U\Sigma V^\top$）迭代逼近：
+
+```math
+\mathbf{X}_0=\frac{\mathbf{M}}{\|\mathbf{M}\|_F},\qquad
+\mathbf{X}_k=a\mathbf{X}_{k-1}+b\left(\mathbf{X}_{k-1}\mathbf{X}_{k-1}^{\top}\right)\mathbf{X}_{k-1}+c\left(\mathbf{X}_{k-1}\mathbf{X}_{k-1}^{\top}\right)^2\mathbf{X}_{k-1}
+```
+
+取 $a,b,c=3.4445,-4.7750,2.0315$、$T=5$ 步（Moonlight 的选择：它试到 $N=10$ 时正交化更准但没有更好的性能，于是为效率取 5；K2 未给）。直觉：每次迭代是一个五次多项式，把小于 1 的奇异值往 1 推、大于 1 的压回 1。RMS 匹配与 weight decay 同样出自 Moonlight：满秩 $[n,m]$ 矩阵的正交化更新 RMS 约为 $\sqrt{1/\max(n,m)}$，乘 $\sqrt{\max(n,m)}$ 归一到 1，再乘 0.2 对齐 AdamW 的 0.2–0.4；weight decay 则把权重与层输出的 RMS 压在 bf16 的高精度区间内。
+
+**② MLA 与解耦 RoPE**（MLA 出自 DeepSeek-V2；下面按 DeepSeek-V3 §2.1 的 Eq (1)–(10)，K2 沿用、不重新定义）：KV 先压成低秩 latent 再上投影，$c_t^{KV}=W^{DKV}h_t$、$k_t^C=W^{UK}c_t^{KV}$（按头切片成 $k_{t,i}^C$）、$v_t^C=W^{UV}c_t^{KV}$；RoPE 走单独一条支路，$k_t^R=\mathrm{RoPE}(W^{KR}h_t)$、$q_t^R=\mathrm{RoPE}(W^{QR}c_t^Q)$，其中 $c_t^Q=W^{DQ}h_t$、$q_t^C=W^{UQ}c_t^Q$（同样按头切片）。每头的打分是两支点积之和 $(q_{C,i}^{\top}k_{C,j}+q_{R,i}^{\top}k_j^{R})/\sqrt{d_h+d_h^{R}}$（DeepSeek-V3 的分母是两支维度之和；K2 只写 $\sqrt{d}$，$d$ 未定义）。推理时只缓存 $c^{KV}$ 与 $k^R$，K 不物化——这正是 QK-Norm 用不了、QK-Clip 能用的原因。结构上最关键的一点：$q_C,k_C,q_R$ 逐头不同，$k^R$ **没有头下标**，在所有头之间共享。
+
+**③ DeepSeekMoE 的共享 + 路由专家**：MoE 输入 $u_t$ 同时进入 1 个共享专家与 $N_r$ 个路由专家里被选中的 Top-k 个，$\mathbf{h}_t'=u_t+\mathrm{FFN}_s(u_t)+\sum_{i\in\mathrm{TopK}}g_{i,t}\mathrm{FFN}_i(u_t)$（DeepSeek-V3 Eq (12)；这里的 $\mathbf{h}_t'$ 是 MoE 输出，与 ② 的层输入 $\mathbf{h}_t$ 只是同名），$g_{i,t}$ 是 top-k 亲和度归一化后的门控。共享专家吸收通用知识，路由专家分工；K2 是 384 路由 / 8 个路由激活 + 1 个共享。DeepSeek-V3 用 sigmoid 亲和度加可学习偏置 $b_i$ 做无辅助损失负载均衡（$b_i$ 只影响「选谁」，过载 $-\gamma_b$、欠载 $+\gamma_b$），K2 报告没有说明自己的 gating 形式与负载均衡方式，不要当成照抄。
+
+**④ logit 尺度与 softmax 饱和**：打分 $z_{ij}=q_i\cdot k_j/\sqrt{d}$ 对 $W_q,W_k$ 是双线性的，谱范数一涨就被平方放大（附录 E Eq (6)，p31）。当某个 logit 远大于同一行其余值时 softmax 饱和：$p_{\max}\to1$，对 logit 的雅可比趋 0，梯度信号消失；而点积本身在大幅值下的数值精度已经先变差。三种干预的位置不同：logit soft-cap 在点积**之后**截断（形如 $c\tanh(z/c)$，改了前向，但点积已经算完）；QK-Norm 在点积**之前**归一化 q/k（改了前向，且推理时需要 K 本体）；QK-Clip 在优化器更新**之后**缩权重（当前 step 的前向/反向完全不变）。
+
+**⑤ PPO / GRPO 与 K2 的目标**：PPO 最大化 clipped surrogate $\mathbb{E}\left[\min\left(\rho A,\ \mathrm{clip}(\rho,1-\epsilon,1+\epsilon)A\right)\right]$，$\rho=\pi_\theta/\pi_{\mathrm{old}}$，$A$ 由价值网络与 GAE 给出，另有熵项与 KL 项；GRPO 去掉价值网络，用同题 $K$ 条回答的组均值当基线，并把优势**除以组内 std**，再套同一个 surrogate（外加 KL 惩罚）。K2 的式（§3.2.3 p13）两者都不是：没有 clip、没有价值网络，优势也不除 std。
+
+**⑥ agentic 数据合成里的三个角色**（§3.1.1 p9–11）：MCP 工具是真实工具规格的来源（从 GitHub 抓 3,000+）；tool simulator 是不接真系统的「世界模型」，维护并更新状态、返回成功/部分失败/边界情况；rubric 是每个任务的显式成功标准（期望的工具调用模式、评测检查点），judge 按它过滤轨迹。合起来就是「模拟换规模、真实 sandbox 换可信度」的 rejection sampling。
 
 ### 数据流
 
@@ -151,7 +187,7 @@ MuonClip 的证据是 Figure 2：vanilla Muon 在 9B 激活 / 53B 总参的中�
 \mathbf{W}_t=\mathbf{W}_{t-1}-\eta\left(\mathbf{O}_t+\lambda\mathbf{W}_{t-1}\right)
 ```
 
-**逐项读法**：$\mathbf{M}_t$ 是动量，$\mu$ 是 momentum 系数，$\mathbf{G}_t$ 是本步梯度；$\mathrm{NewtonSchulz}(\cdot)$ 把动量矩阵正交化，乘 $\sqrt{\max(n,m)}\cdot0.2$ 是为了把更新的 RMS 缩放到与 Adam 一致（$n,m$ 是权重矩阵的两个维度，原文未定义，按上下文理解为行数与列数）；最后连同 weight decay（$\lambda$）一起更新 $\mathbf{W}_t$。论文引用 Moonlight 的结论：同算力、同模型规模下 Muon 明显优于 AdamW，所以它被当作「token 效率」的一部分。
+**逐项读法**：$\mathbf{M}_t$ 是动量（$\mathbf{M}_0=0$），$\mu$ 是 momentum 系数，$\mathbf{G}_t$ 是本步梯度；$\mathrm{NewtonSchulz}(\cdot)$ 把动量矩阵正交化（迭代式与系数见前置知识 ①，不是 K2 给的），乘 $\sqrt{\max(n,m)}\cdot0.2$ 是为了把更新的 RMS 对齐到 AdamW 的 0.2–0.4（$n,m$ 是权重矩阵的行数与列数，原文未定义，按上下文理解；这个 0.2 与 RMS 匹配出自 Moonlight）；最后连同 weight decay（$\lambda$）一起更新 $\mathbf{W}_t$。原文 Algorithm 1（p4）第 3–7 行就是这个循环，第三行明确写「for each weight $W\in\mathbb{R}^{n\times m}$」，即只遍历矩阵权重。论文引用 Moonlight 的结论：同算力、同模型规模下 Muon 明显优于 AdamW，所以它被当作「token 效率」的一部分。
 
 **最大注意力 logit**
 
@@ -159,9 +195,22 @@ MuonClip 的证据是 Figure 2：vanilla Muon 在 9B 激活 / 53B 总参的中�
 S_{\max}^{h}=\frac{1}{\sqrt{d}}\max_{\mathbf{X}\in\mathcal{B}}\max_{i,j}\mathbf{Q}_i^h\mathbf{K}_j^{h\top}
 ```
 
-**逐项读法**：$h$ 是头，$d$ 是每个头的打分缩放维度（原文未定义，按上下文理解为 head dim），$\mathcal{B}$ 是一个 batch；$\mathbf{Q}_i^h$ 与 $\mathbf{K}_j^h$ 是第 $h$ 头在位置 $i$、$j$ 的 query 与 key。整个式子在「所有样本 × 所有 token 对」上取 softmax 前的最大打分，得到一个头一个标量。vanilla Muon 的中等规模实验里，这个值很快超过 1000；一旦继续涨，softmax 会饱和、梯度数值变差。
+**逐项读法**：$h$ 是头，$d$ 是每个头的打分缩放维度（原文未定义；DeepSeek-V3 的同一位置是 $\sqrt{d_h+d_h^{R}}$，见前置知识 ②），$\mathcal{B}$ 是一个 batch；$\mathbf{Q}_i^h$ 与 $\mathbf{K}_j^h$ 是第 $h$ 头在位置 $i$、$j$ 的 query 与 key。整个式子在「所有样本 × 所有 token 对」上取 softmax 前的最大打分，得到一个头一个标量。vanilla Muon 的中等规模实验里，这个值很快超过 1000；一旦继续涨，softmax 会饱和、梯度数值变差。附录 E 的 Eq (1)（p30）把它写成不带 $1/\sqrt d$、也不带头下标的 $\max_{i,j}(q_i\cdot k_j)$，是同一个量的简写。
 
-**QK-Clip（MHA 写法）**
+**QK-Clip（全头版 → 逐头版）**
+
+原文先给一个 naive 实现：所有头共用 $\gamma$、用全模型最大的那个 $S_\max$（p3，无编号）：
+
+```math
+S_{\max}=\max_h S_{\max}^{h},\qquad
+\gamma=\min\left(1,\frac{\tau}{S_{\max}}\right),\qquad
+\mathbf{W}_q\leftarrow\gamma^{\alpha}\mathbf{W}_q,\qquad
+\mathbf{W}_k\leftarrow\gamma^{1-\alpha}\mathbf{W}_k
+```
+
+**逐项读法**：$\alpha$ 是 Q/K 的分配指数，原文说「typically 0.5」；$\alpha=0.5$ 时 Q、K 各乘 $\sqrt{\gamma}$，由于点积对 $W_q,W_k$ 双线性，点积就乘 $\gamma$，正好把 $S_\max$ 拉回 $\tau$。$\gamma\in(0,1]$：没超过阈值时 $\gamma=1$，等于什么也没做。
+
+实践中只有一小部分头会炸，于是改成逐头。原文只写「把 $\gamma$ 换成 $\gamma_h$」，没有再重写带 $\alpha$ 的逐头式；下式是本笔记把 MHA 的 $\alpha$ 分配一并带过来的写法：
 
 ```math
 \gamma_h=\min\left(1,\frac{\tau}{S_{\max}^{h}}\right),\qquad
@@ -169,9 +218,18 @@ S_{\max}^{h}=\frac{1}{\sqrt{d}}\max_{\mathbf{X}\in\mathcal{B}}\max_{i,j}\mathbf{
 \mathbf{W}_k^h\leftarrow\gamma_h^{1-\alpha}\mathbf{W}_k^h
 ```
 
-**逐项读法**：$\gamma_h$ 是「把这个头的最大 logit 拉回 $\tau$ 需要缩多少」，$\tau$ 是阈值（K2 取 100）。$\alpha=0.5$ 时 Q 和 K 各乘 $\sqrt{\gamma_h}$，点积大约乘 $\gamma_h$，正好把 $S_\max^h$ 压到 $\tau$。这一步发生在优化器更新之后，不改变当前 step 的前向/反向，只是给下一步的权重增长踩刹车。这个 $\alpha$ 版本是论文对普通 MHA 的逐头写法。
+**逐项读法**：$\gamma_h$ 是「把第 $h$ 头的最大 logit 拉回 $\tau$ 需要缩多少」，$\tau=100$。$\gamma_h^{\alpha}/\gamma_h^{1-\alpha}$ 这个写法是原文针对普通 MHA 给的；**MLA 不能照搬**，因为 MLA 的 K 不是一份，而是「逐头的 $k_C$ + 全头共享的 $k_R$」拼起来的，而 $k_R$ 不能按头缩（见下）。整个操作在优化器 step **之后**执行，$S_\max^h$ 用的就是本 step 前向已经算出的值（Algorithm 1 第 10 行注「already computed during forward」），所以不改变当前 step 的前向/反向，刹的是下一步的权重增长。
 
-**MLA 的三分量处理**：MLA 不按 $\alpha$ 二分，而是只裁「非共享」的头相关分量——$q_C$ 与 $k_C$（头相关的压缩分量）各乘 $\sqrt{\gamma_h}$；$q_R$（头相关的 RoPE 分量）乘 $\gamma_h$；$k_R$（跨头共享的 RoPE 分量）不动。理由是 $k_R$ 被所有头共享，动它等于用一个头的爆炸信号改所有头的表示；只缩 $q_R$ 同样能把 $q_R\cdot k_R$ 压下来，因为乘积里只有 $q_R$ 被缩。
+**MLA 的三分量处理**（原文 p3 三条 + Algorithm 1 第 13–15 行）：MLA 里 $q_C,k_C,q_R$ 逐头不同、$k_R$ 全头共享，所以只裁非共享分量：
+
+```math
+\mathbf{W}_{qc}^h\leftarrow\sqrt{\gamma_h}\,\mathbf{W}_{qc}^h,\qquad
+\mathbf{W}_{kc}^h\leftarrow\sqrt{\gamma_h}\,\mathbf{W}_{kc}^h,\qquad
+\mathbf{W}_{qr}^h\leftarrow\gamma_h\,\mathbf{W}_{qr}^h,\qquad
+\mathbf{W}_{kr}\ \text{保持不动}
+```
+
+**逐项读法**：$\sqrt{\gamma_h}\cdot\sqrt{\gamma_h}=\gamma_h$，所以 $q_C\cdot k_C$ 乘 $\gamma_h$；$q_R$ 乘 $\gamma_h$ 而 $k_R$ 不变，所以 $q_R\cdot k_R$ 也乘 $\gamma_h$；两支相加整体乘 $\gamma_h$，最大 logit 就被拉回 $\tau$。换个说法：这在 MLA 上等价于「$C$ 分量取 $\alpha=0.5$、$R$ 分量取 $\alpha=1$」，而共享的 $k_R$ 不能按头缩——动它等于用一个头的爆炸信号改所有头的表示。K2 只训 MLA，Algorithm 1 把这三行直接写进「每个头」的循环，所以代码层面只有这一种 MLA 写法；带 $\gamma_h^{\alpha}$ 的通用式只出现在正文对 MHA 的描述里，不是 K2 实际执行的路径。
 
 ![Figure 2：vanilla Muon 与 K2 MuonClip 的最大注意力 logit 对比（左：9B 激活 / 53B 总参的中等规模实验；右：K2 全程；来源：arXiv:2507.20534v2 p4，裁剪自 PDF 渲染页）](assets/fig2-qkclip.png)
 
@@ -179,7 +237,21 @@ S_{\max}^{h}=\frac{1}{\sqrt{d}}\max_{\mathbf{X}\in\mathcal{B}}\max_{i,j}\mathbf{
 
 ### 2. 架构与预训练
 
-K2 是 1.04T 总参 / 32.6B 激活的 MoE Transformer，结构跟 DeepSeek-V3 类似：61 层，hidden 7,168，专家 hidden 2,048，MLA 注意力。与 DeepSeek-V3 的差异是：总专家 256→384（+50%），每 token 仍激活 8 个路由专家（外接 1 个共享专家），总参数 +54%、激活参数 −13%（原文的 Δ 列；按表内数字复算约 +55% / −12%）；注意力头 128→64（−50%）；dense layer 3→1；去掉 expert grouping。论文没有解释后两个改动的原因，只给了表格差异。
+K2 是 1.04T 总参 / 32.6B 激活的 MoE Transformer，结构跟 DeepSeek-V3 类似：61 层，hidden 7,168，专家 hidden 2,048，MLA 注意力。原文 Table 2（p6）的逐项差异如下：
+
+| 项 | DeepSeek-V3 | Kimi K2 | Δ（原文） |
+| --- | --- | --- | --- |
+| #Layers | 61 | 61 | = |
+| Total Parameters | 671B | 1.04T | ↑54% |
+| Activated Parameters | 37B | 32.6B | ↓13% |
+| Experts (total) | 256 | 384 | ↑50% |
+| Experts Active per Token | 8 | 8 | = |
+| Shared Experts | 1 | 1 | = |
+| Attention Heads | 128 | 64 | ↓50% |
+| Number of Dense Layers | 3 | 1 | ↓67% |
+| Expert Grouping | Yes | No | — |
+
+Δ 列按原文抄录；按表内数字复算是 1.04T/671B ≈ +55%、(37−32.6)/37 ≈ −12%，与原文的 +54%/−13% 差约 1 个百分点（原文的取整口径未说明）。专家数翻 1.5 倍、头数减半这两个改动的理由在 §2.3 有交代（稀疏度 scaling law、128k 下头数翻倍使推理 FLOPs +83%）；dense layer 3→1 与去掉 expert grouping 只出现在表里，正文没有解释。
 
 **「8 out of 384」与「稀疏度 48」都只算路由专家；把共享专家并进去会得到 384/9 ≈ 42.7，那不是论文的口径。**
 
@@ -207,7 +279,9 @@ SFT 数据的原则是「prompt 多样性 + 回答质量」；管线混合人工
 L_{\mathrm{RL}}(\theta)=\mathbb{E}_{x\sim\mathcal{D}}\left[\frac{1}{K}\sum_{i=1}^{K}\left(r(x,y_i)-\bar{r}(x)-\tau\log\frac{\pi_\theta(y_i\mid x)}{\pi_{\mathrm{old}}(y_i\mid x)}\right)^2\right]
 ```
 
-**逐项读法**：$r(x,y_i)$ 是第 $i$ 条回答的奖励，$\bar r(x)=(1/K)\sum_i r(x,y_i)$ 是这 $K$ 条回答的平均奖励（基线），$\tau>0$ 是正则系数（与 QK-Clip 的阈值同名但无关）。把「去基线的奖励」当成目标、把「策略比率」当成可调的步子，最小化平方项会把 $\log(\pi_\theta/\pi_{\mathrm{old}})$ 往 $(r-\bar r)/\tau$ 拉：奖励高的回答提高概率、奖励低的降低概率，$\tau$ 控制步子大小。它和 PPO 的 clipped surrogate 不是同一个目标，也不是 GRPO 的组相对形式。
+**逐项读法**：$r(x,y_i)$ 是第 $i$ 条回答的奖励，$\bar r(x)=\frac{1}{K}\sum_i r(x,y_i)$ 是这 $K$ 条回答的平均奖励、即组内基线（原文正文写 $K$ 条、$\bar r$ 定义里的分母写成小写 $k$，是同一个量）；$\tau>0$ 是正则系数，原文只说它「promotes stable learning」，没有给数值——它与 QK-Clip 的阈值 $\tau=100$ 只是同名，含义无关。对单条样本，平方项在 $\log\frac{\pi_\theta(y_i\mid x)}{\pi_{\mathrm{old}}(y_i\mid x)}=\frac{r(x,y_i)-\bar r(x)}{\tau}$ 时取最小，即 $\pi_\theta(y_i\mid x)\propto\pi_{\mathrm{old}}(y_i\mid x)\exp\left(\frac{r(x,y_i)-\bar r(x)}{\tau}\right)$——一个以 $\tau$ 为温度的指数重加权（本笔记的读法）。对 $\theta$ 求导（$\bar r$ 视为常数；原文没标 stop-gradient，这是按惯例的读法）得到 $-\frac{2\tau}{K}\sum_i\left(r_i-\bar r-\tau\log\frac{\pi_\theta}{\pi_{\mathrm{old}}}\right)\nabla_\theta\log\pi_\theta(y_i\mid x)$：权重可正可负，奖励高于基线的回答被提高概率、低于的被压低，$\tau$ 越小则同一奖励差对应越大的概率比。
+
+**与 PPO/GRPO 的三点区别**（本笔记对照前置知识 ⑤）：① 没有 $\mathrm{clip}(\rho,1-\epsilon,1+\epsilon)$，比率不受区间约束，限幅靠 $\tau$ 与平方项；② 没有价值网络，基线直接取同题 $K$ 条回答的均值——这一点和 GRPO 相同；③ **优势没有除以组内 std**。GRPO 的 $\hat A_i=(r_i-\mathrm{mean})/\mathrm{std}$ 会把不同题目的奖励差归一化，K2 保留奖励的原始尺度，跨题的步子大小由 $\tau$ 统一控制（也因此 $\tau$ 的合适取值与奖励的取值范围绑定，这是本笔记的推断）。所以它既不是 PPO 的 clipped surrogate，也不是 GRPO 的组相对形式，而是 K1.5 的平方误差目标。
 
 在 K2 的规模上，论文还加了三件事：**budget control** 按任务类型设 per-sample 最大 token 预算，超出的回答截断并罚分，防止 RL 把回答越写越长；**PTX loss** 把一份手工挑选的高质量数据以辅助 loss 的形式混进 RL 目标，防止在有限任务上过拟合并忘记通用能力；**temperature decay** 早期用高采样温度鼓励探索，后期逐步降低转向利用。
 
@@ -230,6 +304,8 @@ L_{\mathrm{RL}}(\theta)=\mathbb{E}_{x\sim\mathcal{D}}\left[\frac{1}{K}\sum_{i=1}
 - **vs AdamW + QK-Norm/logit soft-cap**：Muon 对动量做正交化；QK-Clip 在优化器更新后按头改权重，不改前向，且能用在「推理时不物化 K」的 MLA 上。
 - **vs DeepSeek-V3**：同为 61 层 MLA + MoE，但 K2 把总专家 256→384、头数 128→64、dense layer 3→1，并去掉 expert grouping；这不是照抄，而是在「更稀疏 + 更少头」方向上重新做 scaling law。
 - **vs PPO/GRPO**：RL 目标不是 clipped surrogate，也不是组相对优势，而是「去基线奖励 − $\tau$×对数比率」的平方误差；稳定器（budget、PTX、temperature decay）独立于具体算法。
+
+**延伸阅读（不要求先读）**：Muon 的正交化迭代、系数、RMS 匹配与 weight decay 的原始论证见 Moonlight（arXiv:2502.16982）§2.1–2.2；MLA 的完整公式与 KV 缓存布局见 DeepSeek-V3（arXiv:2412.19437）§2.1；K2 的平方误差 RL 目标与 partial rollout 出自 Kimi K1.5（arXiv:2501.12599），K2 在其上加了 budget control、PTX loss 与 temperature decay。本仓库另有 DeepSeek-V3.2、Kimi Linear、K2.5、K3 的笔记，可作横向对照；本节不依赖它们。
 
 ---
 

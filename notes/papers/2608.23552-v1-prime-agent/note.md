@@ -100,7 +100,7 @@ harness 不是模型外面的脚手架，而是模型观察和作用于世界的
 
 ## 方法
 
-v1 没有编号公式，也没有 Algorithm 块——8/5 博客版里的 Continual Harness 形式化没有进 v1。原文的形式化只到状态分层、会话生命周期与几个原语的语义；下面按部件逐项读，凡原文没定义的就直接标明。
+v1 没有编号公式，也没有 Algorithm 块——作者 2026-08-05 发布博客里的 Continual Harness 形式化（博客写作 $H=(\rho,G,K,M)$）没有进 v1。原文的形式化只到状态分层、会话生命周期与几个原语的语义；下面按部件逐项读，凡原文没定义的就直接标明。§2.1 的两个 `math` 块是本笔记为说明数据流自拟的记号，不是原文公式。
 
 ![Prime Agent 总览](assets/figure1-overview.png)
 
@@ -114,6 +114,11 @@ v1 没有编号公式，也没有 Algorithm 块——8/5 博客版里的 Continu
 | L1 | 一次模型调用的 token 可见工作状态 | 写机制 = compaction |
 | L2 | 代码、工具、保留的值、递归会话状态 | 写机制 = agentic garbage collection（论文自造说法：模型按任务变化创建/保留/摘要/删除 REPL 值与子会话） |
 | L3 | 历史、产物、记忆、技能、prompt、subagent 规格 | 写机制 = refinement |
+| $\theta$ | 模型权重；本篇全程固定，不跑梯度更新 | §2.2 |
+| $S^{(\mathrm{L}\ell)}_t$ | 第 $\ell$ 级状态（$\ell=0,1,2,3$）在第 $t$ 次调用时的取值；本笔记记号，原文只给文字分层 | §2.2 |
+| $x_t$ | 第 $t$ 次模型调用的活动 token 上下文（L1 主体 + 显式序列化的 L2 值 + 注入的 L3 条目） | §2.2 |
+| $a_t$ | 该次调用产出的动作：代码执行、工具调用或消息 | §2.2 |
+| $\tau_t$ | 第 $t$ 轮留下的轨迹证据（事件历史片段），refinement 的输入；本笔记记号，原文称 trajectory evidence | §2.5 |
 | `rlm(...)` | 创建并调度子 agent 会话、立即返回稳定句柄的异步原语 | §2.3 |
 | compaction | 把对话前缀换成摘要，原始事件留在 L3 供 REPL 取回 | §2.2 |
 | refinement / `/refine` | 把轨迹证据变成版本化 L3 状态更新；在轮次边界应用 | §2.5 |
@@ -129,62 +134,99 @@ v1 没有编号公式，也没有 Algorithm 块——8/5 博客版里的 Continu
 | 评测配置 | 把任务与工具接口、模型/provider、压缩与 refinement 策略、重试、完成门、资源上限绑成一个对象 | §2.6 |
 | RHAE | 原文未定义；按上下文理解为 ARC-AGI-3 的分数指标（图 5 纵轴与图例） | 图 5 |
 
+### 前置知识：读懂本节所需的背景
+
+- **agent harness 是什么**：模型本身只做「给定 token 上下文 → 下一个 token」；harness 是包在外面的运行时，负责组装上下文、把模型输出解析成代码/工具调用、执行并回填结果、管理会话与成本。本笔记补充（前置）。本篇的判据是「任务超能力才该失败，而不是 harness 掉状态」，所以方法节关心状态放在哪一层。
+- **harness 的持久状态四件套**：prompt notes 是行为规则，memories 是事实，skills 是可执行过程，subagent specs 是可复用角色或分工；它们以文本或代码条目存在磁盘上，在后续调用时被挑选并组装进 prompt。本笔记补充（前置；本篇 §2.5 给出同样定义，以原文为准）。
+- **长上下文为什么放到外部变量**：把长日志、任务规约、评测输出放进 REPL 变量或文件，prompt 里只留「用哪段代码去取」的线索，需要时再读出、过滤、聚合——一次调用只序列化真正要看的那部分。本笔记补充（前置）。这是 RLM（recursive language model，本篇 [44]，Zhang/Kraska/Khattab，arXiv:2512.24601）的基本思想：上下文成为可由程序寻址的变量。
+- **递归调用**：RLM 让模型在代码里调用另一个模型实例，子实例有独立上下文，只把结论回传；于是并行与分解写成普通程序，而不是固定工作流。本笔记补充（前置）。本篇的 `rlm()` 把它落成异步会话：调用即建会话并返回句柄，结果稍后经消息到达。
+- **四级状态先记住「寿命递增」**：L0 权重对所有任务不变；L1 只活一次模型调用；L2 跨轮存活、但只有被序列化时才进 L1；L3 跨会话存活、按需检索或组装。本笔记补充（前置；分层本身是原文 §2.2 的定义，机制见下）。
+- **daemon 与生命周期**：daemon 是常驻进程，持有会话对象；客户端（CLI、Agents View、人）只是连上去的观察者，断开不影响执行，恢复时用同一会话身份重建。本笔记补充（前置；原文 §2.4）。
+- **refinement 的循环**：Continual Harness（本篇 [19]，Karten et al., arXiv:2605.09998）把轨迹当证据——提出对某条状态的编辑，在安全边界应用，记录触发条件与预期效果，保留旧版本以便回滚。本笔记补充（前置）。本篇只给运行时语义，完整形式化在前作。
+- **「不改权重」指什么**：不跑梯度更新，$\theta$ 固定；被改写的是 prompt 里组装进去的补充状态与可执行 skill。本笔记补充（前置）。所以它更准确的叫法是「harness 状态演化」，而不是「模型自进化」——能力上限仍由 $\theta$ 决定。
+
 ### 2.1 两套管理
 
-- **信息管理**决定哪些状态进入一次模型调用、哪些在压缩或重启后存活；**计算管理**把模型选择的动作映射到代码、工具与递归子会话。跨会话连接靠 agent 间直连通信，人机直连把单个节点暴露出来供检查与干预；模型掌控分解、算力分配、通信与停止，运行时记录模型调用、工具使用、消息、harness 变更与资源使用。**一次调用的数据流**：评测配置 → root 把初始上下文放进 L3 的可读文件 → 模型在 L2 的 REPL 里取数、计算、派发 `rlm()` 子会话 → 被选中的值序列化进 L1，压缩时摘要留 L1、原文回 L3 → 轮次边界应用 refinement 的补充状态。
+**信息管理**决定哪些状态进入一次模型调用、哪些在压缩或重启后存活；**计算管理**把模型选择的动作映射到代码、工具与递归子会话。跨会话连接靠 agent 间直连通信，人机直连把单个节点暴露出来供检查与干预；模型掌控分解、算力分配、通信与停止，运行时记录模型调用、工具使用、消息、harness 变更与资源使用。
+
+一次调用的数据流可以写成（**本笔记用记号整理 §2.2 的描述，原文没有编号公式，也没有给出这种形式化**；$\theta$ 固定）：
+
+```math
+x_t=\mathrm{asm}\Big(S^{(\mathrm{L1})}_t,\ \mathrm{serialize}(S^{(\mathrm{L2})}_t),\ \mathrm{inject}(S^{(\mathrm{L3})}_t)\Big),\qquad
+a_t\sim p_\theta(\cdot\mid x_t)
+```
+
+```math
+S^{(\mathrm{L1})}_{t+1}=\mathrm{compact}(S^{(\mathrm{L1})}_t,a_t),\quad
+S^{(\mathrm{L2})}_{t+1}=\mathrm{gc}(S^{(\mathrm{L2})}_t,a_t),\quad
+S^{(\mathrm{L3})}_{t+1}=\mathrm{refine}(S^{(\mathrm{L3})}_t,\tau_t)
+```
+
+其中 `asm` / `serialize` / `inject` / `compact` / `gc` / `refine` 都是本笔记为描述 §2.2 自拟的算子名，原文没有这些符号。
+
+逐项读法：
+
+- $x_t$ 是第 $t$ 次调用的完整 token 上下文，由三部分拼成：L1 主体、被显式序列化的 L2 值（代码结果、工具输出）、运行时注入的 L3 条目（补充 prompt 与被检索的产物）。
+- $a_t$ 是这次调用产出的动作（代码、工具调用或消息），它同时以事件形式写进 L3 的历史。
+- `compact` 只重写 L1（前缀换摘要，原文事件留 L3）；`gc` 是模型自己决定 REPL 值与子会话的去留；`refine` 只在轮次边界用 $\tau_t$（刚结束那一轮的事件、触发条件与预期效果）改写 L3。第二条式子把 L3 的更新统一写成 `refine`；原文还把事件历史与产物由运行时追加进 L3（不由 refinement 版本化），这里为了「三层各一个写机制」而省略了这条追加路径。
+- 没有隐式提升：L2 的值只有被显式序列化时才进入 $x_t$；而三条更新式各管一层，没有哪一条会改 $\theta$。
 
 ### 2.2 四级状态与各自的写机制
 
-| 层级 | 内容 | 写机制（原文用词） | 跨级怎么移动 |
-| --- | --- | --- | --- |
-| L0 | 模型权重 | fine-tuning | 本论文不动 |
-| L1 | 一次调用的 token 可见状态 | compaction | L2 的 Python 值与工具输出被序列化进 L1 才进入生成 |
-| L2 | 代码、工具、保留的值、递归会话状态 | agentic garbage collection | 子 agent 结果经消息或显式序列化回到父会话 |
-| L3 | 历史、产物、记忆、技能、prompt、subagent 规格 | refinement | Continual Harness 条目被运行时组装进后续补充 prompt |
+| 层级 | 内容 | 寿命 | 写机制（原文用词） | 写入者 | 跨级怎么移动 |
+| --- | --- | --- | --- | --- | --- |
+| L0 | 模型权重 | 跨任务不变（除非重新训练） | fine-tuning | 训练流程；本篇不写 | 本论文不动 |
+| L1 | 一次调用的 token 可见状态 | 一次模型调用 | compaction | 运行时按压缩策略执行（触发阈值原文未说明） | L2 的 Python 值与工具输出被序列化进 L1 才进入生成 |
+| L2 | 代码、工具、保留的值、递归会话状态 | 跨轮、跨压缩；卸载后从内核快照与产物重建 | agentic garbage collection | 模型自己（决定创建/保留/摘要/删除） | 子 agent 结果经消息或显式序列化回到父会话 |
+| L3 | 历史、产物、记忆、技能、prompt、subagent 规格 | 跨会话（global 条目）或仅限本会话（local 条目） | refinement | 运行时写历史与产物；refinement 版本化被选中的 L3 条目 | Continual Harness 条目被运行时组装进后续补充 prompt |
 
 逐项读法：
 
 - **L1 的 compaction** 不是删除：它把对话前缀换成摘要，原始事件仍留在 L3，模型可以在 REPL 里按需取回。这是这套设计相对「纯摘要」的关键差异。
 - **L2 的 agentic garbage collection** 是模型自己的内存管理：创建、保留、摘要或删除 REPL 值与子会话，依据是任务是否还需要它们。
-- **L3 的 refinement** 是唯一会改「跨会话可复用状态」的机制，因此也是版本化、回滚与原文所说「可审计回滚」的焦点。
+- **L3 的 refinement** 是唯一会改写「跨会话可复用条目」的机制（历史与产物由运行时追加），因此也是版本化、回滚与原文所说「可审计回滚」的焦点。
 - **跨级移动全靠显式操作**：没有隐式提升；一个值要进入生成，必须被序列化；一条 harness 状态要影响行为，必须被组装进后续 prompt。
 
 保留的运行时状态清单：append-only 事件历史、选定内核快照、rooted 会话树、上下文与压缩记录、持久消息队列、版本化 Continual Harness 状态。分支/分叉创建新的逻辑延续，但**不删旧的事件序列**；恢复用同一会话身份重建；不可序列化的 Python 对象与外部进程从保存的产物或外部服务重建。
 
 ### 2.3 持久 REPL 与 `rlm()`
 
-每个会话拥有一个持久 IPython REPL。测试时算力被拆成三份并列报告：模型推理、Python 执行、工具调用（token / 时间 / 成本分列）。装好的工具以 Python 模块导入，用普通代码做解析、过滤、聚合与验证。中间值跨轮持久，在被选中前不进上下文——直接目标是避免反复把大日志、任务规约和结构化评测输出序列化进上下文。
+每个会话拥有一个持久 IPython REPL。测试时算力由三部分组成——模型推理、Python 执行、工具调用；评测分别报告 token、时间与成本。装好的工具以 Python 模块导入，用普通代码做解析、过滤、聚合与验证。中间值跨轮持久，在被选中前不进上下文——直接目标是避免反复把大日志、任务规约和结构化评测输出序列化进上下文。
 
 ```text
-handle = await rlm("Audit the implementation. Reply with concrete issues.", name="reviewer")
-# 父会话在这里已经可以继续本地计算
-later = rlm.list_subagents()
-agent_message.send(..., receiver_role="child", receiver_name=<子会话名>)
+review = await rlm("Audit the implementation. Reply with concrete issues.", name="reviewer")
+tests  = await rlm("Run the test suite and classify failures.", name="tester")
+# 两次调用都只等到句柄；父会话继续本地计算，结果稍后经消息到达
+children = await rlm.list_subagents()   # 压缩或重启后仍可取回
+await agent_message.send("Also inspect error-handling edge cases.",
+                         receiver_role="child", receiver_name=review.name)
 ```
 
 逐项读法：
 
+- **输入输出**：`rlm(prompt, name=...)` 的输入是一段任务文本与一个名字，输出是稳定句柄（`review.name` 即子会话标识），不是子会话的回答；上面这段与附录 B 的示例一致。
 - `rlm(...)` 不是一次无状态补全。原文原话：*"The explicit reply path is intentional: a child is a persistent concurrent session, not a stateless completion returned by rlm."*
 - `await` 等到的只是**句柄**，不是结果；父会话继续本地计算，结果稍后经直连消息到达。
-- 子 agent 有各自的模型上下文、内核、历史与工作区，因此它的中间状态不占父会话的 L1。
+- 子 agent 有各自的模型上下文、内核、历史与工作区元数据，因此它的中间状态不占父会话的 L1；它同时继承 root 的执行与通信原语（§2.1）。
 - 句柄在压缩或重启之后仍可用来追问——这是「长任务里的追问」能不能成立的分界线。
 - `receiver_role` / `receiver_name` 是寻址：一个 agent 可以寻址它的父、子与兄弟。
+- 模型在本地代码、工具、顺序委派与并行子 agent 之间自选；运行时只定义这些执行语义，不给固定工作流图。
 
 ### 2.4 daemon、生命周期与人机接口
 
-daemon 独立于创建它的客户端持有活动会话，root 与子会话走同一套生命周期：**ADMITTED → RUNNING → IDLE（加载但无活动轮次）→ INACTIVE（卸载但可从持久状态恢复）**。客户端断开不会停掉会话；稳定的会话与父标识在状态迁移中保持递归拓扑。agent 间通信走异步的 daemon 中介队列：一个 agent 可以寻址它的父、子与兄弟，排队的消息在接收方再次活跃时仍然可用；文件系统、网络与凭据权限跟随运行环境。Agents View 是给人用的：查看历史、attach 到会话、注入新输入、detach 而不打断执行；`agent-observe` 提供有界的只读状态与最近消息预览，`agent-message` 定向到某个具名的相关会话。人因此不是「重启一个进程」才能介入，而是作为一个可挂接的观察者。
+daemon 独立于创建它的客户端持有活动会话，root 与子会话走同一套生命周期。图 3 列出四个状态：**ADMITTED → RUNNING → IDLE → INACTIVE**（箭头为图中顺序）；正文只逐一说明后三个——RUNNING 是有轮次或工具操作正在执行，IDLE 是已加载但无活动轮次，INACTIVE 是已卸载但可从持久状态恢复。客户端断开不会停掉会话；稳定的会话与父标识在状态迁移中保持递归拓扑。agent 间通信走异步的 daemon 中介队列：一个 agent 可以寻址它的父、子与兄弟，排队的消息在接收方再次活跃时仍然可用；文件系统、网络与凭据权限跟随运行环境。Agents View 是给人用的：查看历史、attach 到会话、注入新输入、detach 而不打断执行；`agent-observe` 提供有界的只读状态与最近消息预览，`agent-message` 定向到某个具名的相关会话。人因此不是「重启一个进程」才能介入，而是作为一个可挂接的观察者。
 
 ### 2.5 Continual Harness 与 refinement
 
-四类类型化状态各司其职：prompt notes 存行为指令、memories 存事实、skills 打包**可执行过程**、subagent specs 存可复用角色或分工。条目支持增删改查；默认是**会话本地**的，显式请求的全局条目才对后续会话可见。
+四类类型化状态各司其职：prompt notes 存行为指令、memories 存事实、skills 打包**可执行过程**、subagent specs 存可复用角色或分工。条目支持增删改查；默认是**会话本地**的，显式请求的全局条目才对后续会话可见。这套状态接口来自 Continual Harness（本篇 [19]），本篇只保留其运行时语义，不再重复前作的形式化。
 
 refinement 是把轨迹证据变成版本化状态更新的机制，按步骤读：
 
 1. **触发**：agent 可以直接请求编辑，也可以跑 `/refine`——它在相关事件上开一次后台模型调用。
 2. **应用**：运行时**在轮次边界**应用每次编辑，避免在一条推理链中途换掉行为规则。
 3. **记录**：记录触发条件与预期效果，为下一次调用组装补充状态。
-4. **版本**：保留来源并可回滚。
-5. **范围**：refinement **只补充不可变的基础 prompt，不改写基础策略**。
+4. **版本**：保留来源并可回滚；原文只说明版本机制「保留来源、支持回滚」，没有给出自动回滚的触发判据或阈值。
+5. **范围**：refinement **只补充不可变的基础 prompt，不改写基础策略**；被改写的只是补充层，$\theta$ 始终不动。
 
 证据到状态的映射是论文给的具体对应：有用的计算 → skill；重复出现的协调模式 → subagent spec；被修正的假设 → memory 或 prompt note。轨迹记录同时被定位成后续模型世代的训练数据。
 
@@ -210,6 +252,12 @@ refinement 是把轨迹证据变成版本化状态更新的机制，按步骤读
 | 跨轮学习 | 无，或直接改 prompt | 版本化 L3 状态 + 回滚 |
 | 生命周期 | 客户端进程持有 | daemon 持有，可 attach 与恢复 |
 | 成本 | 主会话 | root + 全部后代聚合 |
+
+### 延伸阅读（不是理解前提）
+
+- **RLM**：Alex L. Zhang、Tim Kraska、Omar Khattab，*Recursive Language Models*，[arXiv:2512.24601](https://arxiv.org/abs/2512.24601)（本篇 [44]）。本篇 §2.3 只借「上下文可编程 + 递归调用」的抽象，`rlm()` 的接口语义由本篇定义。
+- **Continual Harness**：Seth Karten 等，*Continual Harness: Online Adaptation for Self-Improving Foundation Agents*，[arXiv:2605.09998](https://arxiv.org/abs/2605.09998)（本篇 [19]）。四类状态的完整形式化与实验在该文；本篇 §2.5 只保留运行时语义与「权重固定」的边界。
+- **仓库内横向对照（选读）**：[00189 HarnessDev](../2609.01437-v1-harnessdev/note.md) 给 harness 演化的评测协议，[00192 RSI 导读](../../blogs/awesome-rsi-understanding-rsi/note.md) 把本篇放在「不改参数」的坐标里；两篇只提供参照，不构成理解本节的前提。
 
 ---
 

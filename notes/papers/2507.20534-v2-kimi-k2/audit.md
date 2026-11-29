@@ -321,3 +321,78 @@ Table 2 的 Δ 列按原文抄录；按表内数字复算，1.04T/671B ≈ +55%�
 - 原「局限与待确认」完整版（作者承认 + 读者判断）；
 - 原「与本仓库其他条目的关系」整节（8 条）；
 - 原「一句话取舍」与「附：一页速查」两节。
+
+## 2026-11-28 方法自足与公式复核
+
+**基准**：`/tmp/opencode/pdfs/2507.20534-v2-kimi-k2.pdf`，32 页，5,872,335 B，sha256 `035062b5e1ab865ffad9f90f81d6c8332f8af805063fac54cc6f2cca1fe608b5`（与 2026-11-07 记录一致，仍是 v2）。公式按 PDF 矢量文本逐行抽取（p3–p4、p13、p30–p31），不靠记忆；前作另核 Moonlight（arXiv:2502.16982，19 页，已下载）与 DeepSeek-V3 的 arXiv HTML（arXiv:2412.19437v2；PDF 下载只得到 0 页文件，改以 HTML 文本核 Eq (1)–(16)）。本轮只改 `note.md` 的方法节（含符号表与新增前置知识）、`核心想法` 的一句衔接；`主要结果`/`边界与局限` 未动。方法节现 217 行。
+
+**逐条核对的公式与页**：
+
+- **Muon 更新**（Algorithm 1 第 4–6 行，p4）：$M_t=\mu M_{t-1}+G_t$、$O_t=\mathrm{NewtonSchulz}(M_t)\cdot\sqrt{\max(n,m)}\cdot0.2$、$W_t=W_{t-1}-\eta(O_t+\lambda W_{t-1})$，与笔记逐项一致；第 3 行确为 `for each weight W ∈ R^{n×m}`，第 10 行注 `already computed during forward`，第 13–15 行为 $W_{qc},W_{kc}$ 乘 $\sqrt\gamma$、$W_{qr}$ 乘 $\gamma$。
+- **$S^h_{\max}$**（p3，无编号）：含 $1/\sqrt d$、$\max_{X\in\mathcal{B}}\max_{i,j}$、$Q_i^hK_j^{h\top}$，与笔记一致。另核附录 E Eq (1)（p30）写作 $\max_{i,j}(q_i\cdot k_j)$，**无** $1/\sqrt d$、无头下标——已在笔记中标为同一量的简写。
+- **QK-Clip**（p3）：naive 全头版 $\gamma=\min(1,\tau/S_{\max})$、$S_{\max}=\max_h S^h_{\max}$、$W_q\leftarrow\gamma^{\alpha}W_q$、$W_k\leftarrow\gamma^{1-\alpha}W_k$，$\alpha$「typically 0.5」；逐头只给 $\gamma_h=\min(1,\tau/S^h_{\max})$，未重写带 $\alpha$ 的逐头式。MLA 只裁非共享分量（$q_C,k_C$ 各 $\sqrt{\gamma_h}$、$q_R$ 乘 $\gamma_h$、$k_R$ 不动）。笔记已按「全头版→逐头版→MLA」三层重写。
+- **RL 目标**（§3.2.3 p13）：$\mathcal{L}_{RL}=\mathbb{E}_{x\sim\mathcal{D}}[\frac1K\sum_{i=1}^K(r(x,y_i)-\bar r(x)-\tau\log\frac{\pi_\theta(y_i|x)}{\pi_{old}(y_i|x)})^2]$，$\bar r=\frac1k\sum^k r$，$\tau>0$。确认**没有**除组内 std、没有 clip、没有价值网络；原文也未给 RL 的 $\tau$ 数值（$\tau=100$ 只属于 QK-Clip）。
+- **架构**（Table 2，p6）：9 行逐项转录进方法节；Δ 列照抄 ↑54%/↓13%，并保留按表复算 +55%/−12% 的备注。
+- **前置知识引用的前作公式**：Moonlight Eq (2)（NS 迭代 $X_k=aX_{k-1}+b(X_{k-1}X_{k-1}^\top)X_{k-1}+c(X_{k-1}X_{k-1}^\top)^2X_{k-1}$，$X_0=M/\|M\|_F$，$a,b,c=3.4445,-4.7750,2.0315$，其 §2.2 明确取 $N=5$、$\mu=0.95$）、Eq (4)/(7)（$0.2\cdot O_t\cdot\sqrt{\max(A,B)}$）、Lemma 1（正交化更新 RMS $\approx\sqrt{1/\max(A,B)}$，AdamW 更新 RMS 约 0.2–0.4）；DeepSeek-V3 Eq (1)–(10)（MLA：$c^{KV}=W^{DKV}h$、$k^C=W^{UK}c^{KV}$、$k^R=\mathrm{RoPE}(W^{KR}h)$、$q^R=\mathrm{RoPE}(W^{QR}c^Q)$、分母 $\sqrt{d_h+d_h^R}$、只缓存 $c^{KV}$ 与 $k^R$）、Eq (12)–(16)（共享+路由专家、sigmoid 亲和度、$b_i$ 只用于选专家）。
+
+**新增的前置知识（全部标为「本笔记补充（前置）」，不是 K2 原文）**：① Muon 与 Moonlight（NS 迭代与系数、RMS 匹配、weight decay、与 AdamW 的结构差别）；② MLA 与解耦 RoPE（KV 低秩压缩、$k^R$ 无头下标即全头共享、K 不物化）；③ DeepSeekMoE（共享+路由、Top-k、DeepSeek-V3 的 sigmoid 偏置式无辅助损失负载均衡，并注明 K2 未说明自己的 gating 与负载均衡）；④ logit 尺度与 softmax 饱和，以及 logit soft-cap / QK-Norm / QK-Clip 三者作用位置的区别；⑤ PPO/GRPO 目标与 K2 的三点不同；⑥ MCP / tool simulator / rubric 在 §3 数据合成里的角色。
+
+**本轮修正与改动**：
+
+1. **QK-Clip 的归属**：原笔记只有一个带 $\alpha$ 的逐头式，并说「这个 $\alpha$ 版本是论文对普通 MHA 的逐头写法」——不准确。原文的 $\alpha$ 式是全头（共用 $\gamma$）版本；逐头版原文只说「把 $\gamma$ 换成 $\gamma_h$」。现拆成「原文全头式 + 笔记推广的逐头式（明确标注）+ MLA 三分量（Algorithm 1）」，并说明 $\gamma_h^{\alpha}/\gamma_h^{1-\alpha}$ 不能照搬到 MLA 的原因（K 由逐头 $k_C$ 与共享 $k_R$ 拼成）。
+2. **补 MLA 公式块**：与 Algorithm 1 第 13–15 行一致；给出「$q_Ck_C$ 与 $q_Rk_R$ 各乘 $\gamma_h$」的读法，并说明等价于 $C$ 取 $\alpha=0.5$、$R$ 取 $\alpha=1$。
+3. **Muon 的出处标注**：原文只给最终式；NS 迭代、系数、步数（$N=5$）、$\mu=0.95$、RMS 匹配的 0.2 与 $\sqrt{\max(n,m)}$ 全部标为 Moonlight（K2 的 [47]，其沿用 Jordan）。原笔记「把 RMS 缩放到与 Adam 一致」改为「对齐 AdamW 的 0.2–0.4」，并去掉「Adam」这一不精确说法。
+4. **符号表补齐**：$S_{\max}$、$\gamma$、$\alpha$ 的「typically」、$\mathbf{W}_{qc}/\mathbf{W}_{kc}/\mathbf{W}_{qr}/\mathbf{W}_{kr}$、$d_h,d_c,d_h^R$、$c^{KV}_t,c^Q_t$、$T,a,b,c$、$\rho,A,\hat A_i,\mathrm{std},\epsilon$、$b_i,\gamma_b$、$u_t,N_r$；$\mu$ 与 $T$ 的取值改为「前作取…；K2 未给」。
+5. **架构段**：把 Table 2 整表搬进方法节；明确 dense layer 3→1 与去掉 expert grouping 正文没有解释（原句「后两个改动」易与头数混淆）。
+6. **RL 段**：补单样本最优解（指数重加权）、对 $\theta$ 的梯度形式、$\bar r$ 无 stop-gradient 标记的说明、与 PPO/GRPO 的三点对照（重点是**不除 std**）、原文未给 RL 的 $\tau$；注明 $\bar r$ 分母原文写成小写 $k$。
+7. **核心想法**：把「Q 乘 $\gamma^\alpha$、K 乘 $\gamma^{1-\alpha}$」改成「Q、K 各乘 $\sqrt\gamma$ 使点积乘 $\gamma$」，并指向方法节的逐头/MLA 例外。
+8. 方法节末尾新增「延伸阅读（不要求先读）」，把前作链接集中到一处；正文里的「沿用」都改成就地解释。
+
+**仍无法确认**：
+
+- K2 的 gating 形式（softmax/sigmoid）与是否采用无辅助损失偏置：全文没有出现 auxiliary / bias / sigmoid 相关描述，只能写「原文未说明」，不能推断成「没做」。
+- K2 自己的 $\mu$、NS 步数、RL 的 $\tau$、每题采样数 $K$：正文都没给数值，方法节只列前作取值并逐条标注。
+- DeepSeek-V3 的 PDF 未能取得（`arxiv.org/pdf` 返回 0 页、`fitz` 报 page 0 not in document），MLA/MoE 公式改由 arXiv HTML 核对；node-limited routing（8 组 × 32 专家、取 4 组）未回 V3 原文核对，正文只按 K2 Table 2 的「Expert Grouping Yes/No」表述。
+- K1.5 的原始目标式未回其 PDF 核对，只以 K2 §3.2.3 的转述与其引用 [36] 为准；「K2 的目标与 K1.5 完全相同、K2 只加了三个稳定器」这句因此保留为「基于 K2 的转述」。
+- 方法节 217 行，略超 200 行的常规上限，但在「机制密集篇可到 220」的范围内；若后续再扩，优先压缩 §5 基础设施与 §6 工具模板。
+
+**补充背景而非原文的内容（读者引用时注意）**：前置知识①–⑥ 整节、QK-Clip 的逐头 $\alpha$ 式、MLA 三分量「等价于 $\alpha=0.5/1$」的重述、RL 的指数重加权与梯度形式、$\bar r$ 视为常数的处理、「不除 std 使 $\tau$ 与奖励尺度绑定」的推断，均为本笔记的补充或推导，不是 K2 原文的陈述。
+
+## 2026-11-28 独立复核（第二轮，公式与前置知识）
+
+**范围**：方法节符号表、前置知识 ①–⑥、Muon/QK-Clip/MLA/RL 的全部 `math` 块，以及「主要结果/边界」的越界改动。对 p3–p4（MuonClip、Algorithm 1）、p13（RL 目标）、p30–p31（附录 E）文本层复核，前作公式按 note 内标注核对。
+
+**确认无误**：
+
+- Muon 更新（$\mathbf{M}_t=\mu\mathbf{M}_{t-1}+\mathbf{G}_t$、$\mathbf{O}_t=\mathrm{NS}(\mathbf{M}_t)\sqrt{\max(n,m)}\cdot0.2$、$\mathbf{W}_t=\mathbf{W}_{t-1}-\eta(\mathbf{O}_t+\lambda\mathbf{W}_{t-1})$）与 Algorithm 1 p4 第 4–6 行一致；
+- $S^h_{\max}=\frac1{\sqrt d}\max_{\mathbf{X}\in\mathcal{B}}\max_{i,j}\mathbf{Q}^h_i\mathbf{K}^{h\top}_j$（p3）一致；naive 的 $\gamma=\min(1,\tau/S_{\max})$、$S_{\max}=\max_hS^h_{\max}$、$W_q\leftarrow\gamma^\alpha W_q$、$W_k\leftarrow\gamma^{1-\alpha}W_k$ 与 p3 一致；逐头 $\gamma_h$ 与 Algorithm 1 第 12–16 行一致；MLA 的 $\sqrt{\gamma_h}$（$q_C,k_C$）、$\gamma_h$（$q_R$）、$k_R$ 不动与 p3 三条 bullet 一致；
+- RL 平方误差目标、$\bar r(x)=\frac1K\sum_i r$、$\tau>0$ 与 §3.2.3 p13 一致；「不除 std」的判断与原文式子一致。
+
+**修正**：
+
+- **前置知识 ③ 的 bias 更新方向写反了**。DeepSeek-V3 的规则是**过载减 $b_i$、欠载加 $b_i$**（V3 §2.1.2 p9、§4.2 p23：decrease if overloaded, increase if underloaded；note 的 V3 篇 Eq (16) 读法也写作 $b_i\leftarrow b_i-\gamma$ / $+\gamma$）。K2 篇原写「过载 $+\gamma_b$、欠载 $-\gamma_b$」，符号表同错；已改为「过载 $-\gamma_b$、欠载 $+\gamma_b$」。这一条只影响前置背景，不影响 K2 自身的 QK-Clip 公式。
+- **前置知识 ① 的 Muon 作用域**：原写「Muon 只作用于 2D 权重矩阵」，但 embedding/LM head 也是 2D，Moonlight 实际把它们排除在 Muon 之外。已改为「只作用于隐藏层的 2D 权重矩阵」，并把「K2 的 Algorithm 1 只写 for each weight $W\in\mathbb{R}^{n\times m}$，未说明 1D 参数与 embedding/head」写清楚。
+- **前置知识 ② 的 MLA 归属**：MLA 出自 DeepSeek-V2；原文只给引用、K2 未重定义。已把「前作 DeepSeek-V3 §2.1 的 Eq (1)–(10)」改为「MLA 出自 DeepSeek-V2；下面按 V3 §2.1 的式」，避免把 MLA 的提出写成 V3。
+
+**仍无法确认**：K2 自己的 gating 形式/是否用无辅助损失偏置（全文未说明）；$\mu$、NS 步数、RL 的 $\tau$、每题采样数 $K$（K2 未给，沿用前作值）。
+
+## 2026-11-29 第三轮独立审计
+
+**基准**：arXiv:2507.20534v2（32 页），PDF sha256 `035062b5e1ab865ffad9f90f81d6c8332f8af805063fac54cc6f2cca1fe608b5`。重新打开 PDF，不复用前两轮结论。
+
+**范围**：Algorithm 1、naive / per-head QK-Clip 与 MLA 三分量、K1.5 平方误差目标、符号表、前置知识 ①–⑥、Table 3 节选与 Table 6、Figure 2 / 3 的读数。
+
+**逐项核对**：
+
+- Algorithm 1 p4 第 3–15 行：$\mathbf{M}_t=\mu\mathbf{M}_{t-1}+\mathbf{G}_t$、$\mathbf{O}_t=\mathrm{NewtonSchulz}(\mathbf{M}_t)\sqrt{\max(n,m)}\cdot0.2$、$\mathbf{W}_t=\mathbf{W}_{t-1}-\eta(\mathbf{O}_t+\lambda\mathbf{W}_{t-1})$；$q_C,k_C$ 乘 $\sqrt{\gamma}$、$q_R$ 乘 $\gamma$、$k_R$ 不动。
+- p3 的 naive / per-head QK-Clip：$\gamma=\min(1,\tau/S_{\max})$、$S_{\max}=\max_h S^h_{\max}$、$W_q\leftarrow\gamma^\alpha W_q$、$W_k\leftarrow\gamma^{1-\alpha}W_k$、$\gamma_h=\min(1,\tau/S^h_{\max})$；$\tau=100$、$\alpha=0.5$。
+- $S^h_{\max}=\frac{1}{\sqrt d}\max_{X\in\mathcal{B}}\max_{i,j}\mathbf{Q}_i^h\mathbf{K}_j^{h\top}$；附录 E Eq (1) 的简写。
+- §3.2.3 p13 的 K1.5 平方误差目标：$1/K$、$\tau$、$\bar r$、$\log$ 比；对 $\theta$ 求导的符号与 $-2\tau/K$ 系数复算成立。
+- §2.3 p7：1.69 / 1.39 / 1.15×、0.5%–1.2%、83%；§2.5：15.5T、500 步 warm-up、2e-4→2e-5、67M token/batch、400B@4k + 60B@32k。
+- 附录 D：前 70000 步 12.7% 的头触发过 QK-Clip、之后失效；0.5B/3B、$\tau=30$ 的小规模消融。
+- Table 3 的 44 行 / 本笔记摘 16 行与关键分数；Table 6 的 78.4 / 79.0 / 58.3、60.6 / 72.7 / 41.6。
+- Figure 2 左：vanilla Muon 在 9B 激活 / 53B 总参下最大 logit 升到约 1,220；右：K2 用 $\tau=100$，前 ~6.5 万–6.8 万步钉在 100，~8.6 万–9 万步后稳定在 30–35。Figure 3 的 per-step loss 约 2.0→1.3，图注明确省略训练最开始一小段。
+
+**修正**：未发现。
+
+**仍无法确认**：K2 的 $\mu$、Newton–Schulz 步数、RL 的 $\tau$、每题采样数 $K$（K2 未给）；K2 自己的 gating 形式与负载均衡方式（报告未说明）。

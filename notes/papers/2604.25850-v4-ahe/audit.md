@@ -218,3 +218,72 @@
 - 原「局限与待确认」完整版（含读者视角的 7 条）；
 - 原「与仓库其他条目的关系」完整版（读者版压缩为 4 条咬合点）；
 - 读者版保留的 Table 1 与 Figure 1/2 用于主结果与机制说明，未在 `note.md` 复述逐图读数。
+
+## 2026-11-28 方法自足与公式复核
+
+- **基准原文**：重新打开 `/tmp/opencode/pdfs/2604.25850-v4-ahe.pdf`，35 页、1,432,986 B、sha256 `299f2633b4c13db7bed52434b4db7c48ea621993581014d30e7bcd036d3464df`，与来源信息一致；本轮只改 `note.md` 的「方法」节（另在方法节内新增「前置知识」与「延伸阅读」），未动「主要结果」「边界与局限」的数字与结论。
+- **核对的公式 / 页码**：
+  - Algorithm 1（p.5）逐行：Require 行（$H_0$、$M$、$D$、$k$、$N$）、`if t≥2` 内的 `V_t←ATTRIBUTE(C_{t-1},T_{t-1},T_t)` 与 `H_{t-1}←ROLLBACK(H_{t-1},V_t)`、`else V_t←∅`（第 8–10 行）、`R_t←AGENTDEBUGGER(T̃_t)`、`(H_t,C_t)←EVOLVE(...)`、`COMMIT`、`if PASS@1(T_t)>PASS@1(H_best)`、`return H_best`。
+  - pass@1 定义（Eq (1)，附录 A，p.15）：$\mathrm{pass@1}=\frac{1}{k|D|}\sum_{i=1}^{|D|}\sum_{j=1}^{k}r_{i,j}$；异常/超时 trial 取 $r=0$ 的说明同页。
+  - Succ/Mtok（Eq (2)，附录 A，p.16）：$\mathrm{pass@1}\times10^6/\overline{\tau}$；Table 5 表注（p.17）的等价写法 `pass@1 × 10^3 / Tokens k`。
+  - 7 类组件清单（§3.1，p.4）：system prompt、tool description、tool implementation、middleware、skill、sub-agent configuration、long-term memory。
+  - 组件消融覆盖的 4 层（§4.4.1，p.8）、$k\ge2$ 的理由（p.5 末）、参考运行 $k=2$（Table 4，p.16）、Attribute 不重跑的表述（§3.3，p.5）、manifest schema 的 `constraint_level` 取值域（附录 B.2，p.21）、C.3 的「four constraint levels」（p.34）。
+- **新增（补充背景，非原文）**：
+  - `### 前置知识：读懂本节所需的背景` 六条：harness 与权重的分工、RSI 式 rollout→诊断→编辑→评估循环、ACE / TF-GRPO 两条 baseline 路线、pass@1 与 pass@k（含 $\mathrm{pass@}k$ 的笔记写法）、可归因编辑与 manifest 的 $P_e$/$Q_e$、Succ/Mtok 的含义与局限；每条均标「本笔记补充（前置）」并注明原文对应小节。
+  - 方法节末 `### 延伸阅读（非理解本节的前提）` 三条（SIM / RRSI / Self-Harness），只作可选延伸，方法节内不再依赖其他笔记。
+- **本轮修正**：
+  1. 伪代码改为与原文一致的 `if t≥2 … else: V_t←∅` 结构（原先把 `V_t=∅` 写在 if 之前），并补 phase 注释；`T_t_clean` 改用原文记号 $\tilde{T}_t$。
+  2. 删除「一次坏编辑不会污染交付物」这一过强说法，改为按原文更新顺序陈述：$T_t$ 由**回滚前**的 $H_{t-1}$ 产生，判据用的正是该分数，而被记为 best 的是回滚 + 编辑后尚未评测的 $H_t$，故 best-so-far 的赋值比测量慢一轮。
+  3. pass@1 由纯文字改为原文 Eq (1) 公式块 + 逐项读法（强调它是 $k$ 条采样的均值，不是贪心单次）。
+  4. Succ/Mtok 由「按文字口径写成、原文未编号」改为原文 Eq (2)，给出 $\overline{\tau}$ 与 `Tokens k` 两种等价写法，并补三条局限（派生量、异常分子分母口径不一致、跨 $k$ 不可比）。
+  5. 符号表：补 $H$、$r_{i,j}$、$\lvert D\rvert$、$P_e/Q_e$、$\overline{\tau}$；$M$/$D$/$N$ 的来源从「原文未在符号表定义」改为「Algorithm 1 的 Require 参数」；$T_t^{\mathrm{clean}}$ 标注为原文 $\tilde{T}_t$。
+  6. 组件与种子：补「逻辑编辑=一个 commit」、`code_agent.yaml` 注册要求、7 类与 §4.4.1 只消融 4 层的区别；种子描述补「无 long-term memory」（附录 A）。
+  7. Attribute 条目明确「输入是两轮已记录轨迹，不重跑」，并注明原文未给 keep/rollback 的数值阈值，只在附录 B.2 的 prompt 里给 KEEP / IMPROVE / ROLLBACK+PIVOT。
+  8. Evolve 条目把 `constraint_level` 标为附录 B.2 的取值域，并注明 sub-agent 与 long-term memory 不在其中、原文未说明这两类编辑如何记 level。
+- **仍未确认**：① manifest 的具体 keep/rollback 判定阈值（原文与附录均未给，只能从 prompt 的三种建议动作反推）；② 附录 C.3 说 evolve agent 使用「four constraint levels」，而 B.2 的 schema 列了 5 个取值，原文未对齐这两个口径，本笔记按 schema 列全 5 个并注明原文未解释；③ Table 1 未写 $k$（既有审计已记录），方法节只按 Table 4 的 $k=2$ 陈述参考运行，不外推到 Table 1。
+
+## 2026-11-28 独立复核（二次审计）
+
+**基准**：重新打开 `/tmp/opencode/pdfs/2604.25850-v4-ahe.pdf`，35 页；sha256 `299f2633b4c13db7bed52434b4db7c48ea621993581014d30e7bcd036d3464df`，与来源信息一致。用 pymupdf 逐页读 p.4–5（§3.1–3.3、Algorithm 1）、p.15–17（附录 A 的 Eq (1)(2)、Table 4/5）、p.20–22（附录 B.2 prompt）；Figure 1 以 150 dpi 渲染页回看。**本轮只动方法节与符号表，主要结果数字未改。**
+
+**确认（逐条回原文）**：
+
+- Algorithm 1（p.5）：Require 的 $H_0,M,D,k,N$、`if t≥2` 分支内的 `V_t←ATTRIBUTE(C_{t-1},T_{t-1},T_t)` 与 `H_{t-1}←ROLLBACK(H_{t-1},V_t)`、`else V_t←∅`、`R_t←AGENTDEBUGGER(T̃_t)`、`(H_t,C_t)←EVOLVE(...)`、`COMMIT`、`if PASS@1(T_t)>PASS@1(H_best)`、`return H_best`，与笔记伪代码逐行一致。
+- Eq (1)（p.15）：$\mathrm{pass@1}=\frac{1}{k|D|}\sum_i\sum_j r_{i,j}$，异常/超时 trial 取 $r=0$；Eq (2)（p.16）：$\mathrm{Succ/Mtok}=\mathrm{pass@1}\times10^6/\overline{\tau}$ 及 Table 5 表注的 `pass@1 × 10^3 / Tokens k` 等价写法，均与笔记一致。
+- 7 类组件（p.4）、$k\ge2$ 的理由与 Explore Agent（p.5）、Agent Debugger 并发 16/600 s（附录 A、Table 4）、$k=2$（Table 4）、组件消融只覆盖 4 层（§4.4.1、Table 3）均正确。
+- 主要结果复核未发现数字变化：Table 1（AHE 77.0/69.7/71.9/72.3/68.9，Hard 53.3 vs Codex 56.7）、Table 2（75.6 vs 75.2、461k vs 526k）、Table 3（+5.6/+3.3/+2.2/−2.3、和 +11.1 vs 完整 +7.3、memory-only Hard 63.3）、Figure 1（76.97、iter 4/7 约 73.0）均与原文一致。
+
+**本轮修正**：
+
+1. Agent Debugger 的「并发 16、单任务 600 s」引用由「§4.1、§3.2」改为「附录 A、Table 4」——§3.2 只讲证据组织，不含这两个数值。
+2. Explore Agent 的引用由「§3.1、附录 B.3」改为「§3.3、附录 B.3」——该段在 p.5 的 §3.3 末，不在 §3.1。
+3. 符号表补 $e$（一次逻辑编辑 = 一个 commit + 一条 manifest），使 $P_e/Q_e$ 的 $e$ 有定义。
+4. 「基础设施异常/超时记 0 而不是丢弃」一句改为「若改为丢弃，就等于……」，消除原句「记 0……也偏离 leaderboard」的主语歧义；原文 §4.1/附录 A 明确记 0 才与官方 leaderboard 一致。
+5. 前置知识补 GRPO 的一句话定义（组相对优势、无需 value 网络），并把 TF-GRPO 的原文措辞改为逐字英文引文 + 直译；原稿只有中文转述却加了引号。
+6. 前置知识里「两者只改模型读到什么，不打开工具/middleware/sub-agent」补「按本篇的 7 类组件划分」，标明这是按本篇坐标系的归类，不是原文对 ACE/TF-GRPO 的逐项声明。
+
+**仍未确认**：Table 1 的 $k$/分母；manifest 的 keep/rollback 数值阈值；附录 C.3 的「four constraint levels」与 B.2 五个取值的口径差；Figure 5–13 未逐张做像素核对（沿用既有记录）。`doc_lint` 无问题（独立公式块 2、行内公式 106）。
+
+## 2026-11-29 第三轮独立审计
+
+**基准**：arXiv:2604.25850v4（35 页），PDF sha256 `299f2633b4c13db7bed52434b4db7c48ea621993581014d30e7bcd036d3464df`（与「来源信息」记录一致）。重新打开 PDF，不复用前两轮结论。
+
+**范围**：Algorithm 1、Eq (1)(2)、符号表、前置知识 6 条、Table 1 / 2 / 3 / 4 / 5 的关键行、Figure 1 / 4、附录 A / C。
+
+**逐项核对**：
+
+- Algorithm 1 p5 逐行：Rollout → Clean →（$t\ge2$ 时 Attribute + Rollback，否则 $V_t=\varnothing$）→ AgentDebugger → Evolve → Commit → `if pass@1(T_t) > pass@1(H_best) then H_best ← H_t`；严格大于号、$H_{\text{best}}$ 赋值比测量慢一轮。
+- Eq (1) p15：$\mathrm{pass@1}=\frac{1}{k|D|}\sum_i\sum_jr_{i,j}$；异常 / 超时 $r=0$ 而不是丢弃。
+- Eq (2) p16：$\mathrm{Succ/Mtok}=\mathrm{pass@1}\times10^6/\overline\tau=\mathrm{pass@1}\times10^3/\mathrm{Tokens}\,k$；token 只统计完成 trial。
+- Table 1：7 行的 All / Easy / Medium / Hard（OpenCode 47.2/75.0/52.7/33.3、Terminus-2 62.9/75.0/74.5/40.0、Codex 71.9/75.0/80.0/56.7、NexAU0 69.7/87.5/78.2/51.7、ACE 68.9/91.7/78.2/48.9、TF-GRPO 72.3/100.0/79.4/55.6、AHE 77.0/100.0/88.2/53.3）。
+- Table 2：500 vs 7 个 repo 相加 460；AHE 75.6% / 461k、NexAU0 75.2% / 526k；三个最小 repo 的 AHE 回退。
+- Table 3：memory +5.6、tool +3.3、middleware +2.2、system prompt −2.3；Hard 的 memory-only 63.3。
+- Table 4：10 轮、$k=2$、并发 96、Code Agent high / Evolve xhigh。
+- Table 5：AHE 1.64 vs NexAU0 1.43。
+- Figure 1：best-so-far 74.16（iter 2）、74.72（iter 5）、75.84（iter 6）、76.97（iter 8 起）；逐轮 pass@1 在 iter 4、7 约 73.0。
+- Figure 4：fix precision/recall 33.7 / 51.4、随机 6.5 / 10.6；regression 11.8 / 11.1、随机 5.6 / 5.4。
+- 附录 C：四条轨迹 / 八条 manifest；path-tracing iter 4 的 0/2 → iter 5 的 2/2。
+
+**修正**：未发现。
+
+**仍无法确认**：Table 1 的 $k$ / 分母；manifest 的 keep/rollback 数值阈值；附录 C.3 的「four constraint levels」与 B.2 五个取值的口径差。

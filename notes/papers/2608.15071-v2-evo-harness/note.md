@@ -59,7 +59,7 @@ Figure 2（p2）把三种设置并排：
 
 ### 一句话
 
-经验不是「参考材料」，而是**可编译的源代码**：每次执行是一条带噪声的日志，reflection 是解析器，evolver 是编译器优化 pass，harness 是生成的目标文件。作者没有用这个比喻，但它能解释为什么强调 compile 而不是 retrieve。
+经验不是「参考材料」，而是**可编译的源代码**：每次执行是一条带噪声的日志，reflection 是解析器，evolver 是编译器优化 pass，harness 是生成的目标文件。作者没有用这个比喻，但它能解释为什么强调 compile 而不是 retrieve。方法节把这个比喻落成可核对的五步：选择 (Eq 1–3) → 执行 (Eq 4–5) → 反思 (Eq 6–7) → 编译 (Eq 8–11) → 下一批。
 
 ### 直觉
 
@@ -113,8 +113,9 @@ TerminalBench-2 的 `adaptive-rejection-sampler` 是另一种形态：baseline �
 | $\mathcal{H}_i$ | 第 $i$ 批开始时的 harness | $n_i$ 条 guidance 的集合 |
 | $h_i^k$ | harness 的第 $k$ 条 guidance | 自然语言条目 |
 | $n_i$ | 第 $i$ 批时 harness 的条目数 | 随更新变化 |
+| $\mathcal{H}_1$ | 初始 harness，Algorithm 1 的输入 | 原文未说明初始内容 |
 | $S_{i,j}$ | 为任务 $x_{i,j}$ 选中的条目子集 | $\lvert S_{i,j}\rvert\le b$ |
-| $b$ | 注入条数上限（原文未定义该符号的名称；按上下文理解为最多选几条） | 原文未给数值 |
+| $b$ | 注入预算（injection budget），即每个任务最多注入几条 guidance | 原文未给数值 |
 | $\mathrm{Select}$ | 选择算子 | 附录 F：由 Claude Sonnet 4.5 执行 |
 | $\mathrm{Inject}$ | 把选中条目拼进任务的算子 | — |
 | $\tilde{x}_{i,j}$ | 注入后的任务输入 | — |
@@ -124,52 +125,71 @@ TerminalBench-2 的 `adaptive-rejection-sampler` 是另一种形态：baseline �
 | $f_{i,j}$ | 可用反馈 | verifier / 单测 / 工具诊断 / judge |
 | $c_{i,j}$ | 一次执行的 context | 四元组 $(x,\tau,y,f)$ |
 | $r$ | 一条候选记忆 | 四元组（`lesson` / `trigger` / `evidence` / `scope_hint`，见式 7） |
-| $R_i$ | 第 $i$ 批的候选记忆集合 | $\{r_{i,j}\}$ |
+| $R_i$ | 第 $i$ 批的候选记忆集合 | $\{r_{i,j}\}_{j=1}^{m_i}$（原文 Eq 8） |
 | $\pi_{\mathrm{evolve}}$ | evolver 的编辑策略 | 主实验为 Claude Opus 4.6 |
+| $\mathrm{Evolver}$ | 批级编辑算子，$O_i=\mathrm{Evolver}(\mathcal{H}_i,R_i)$（原文 Eq 9） | 主实验为 Claude Opus 4.6 |
 | $o$ | 对一条候选的编辑决定 | ADD / MERGE / REVISE / SKIP |
 | $O_i$ | 第 $i$ 批的全部编辑 | 编辑集合 |
+| $O_i^{\mathrm{type}}$ / $O_i^{\mathrm{cross}}$ | 两个批级编译步骤各自产出的编辑 | Algorithm 1 第 12–13 行 |
 | $\mathrm{ApplyEdits}$ | 把编辑批量应用到 harness 的算子 | — |
 | $\mathrm{CompileTaskType}$ / $\mathrm{CompileCrossTask}$ | evolver 的两个编译步骤 | 分别产出 topic procedures 与 general patterns |
 
+### 前置知识：读懂本节所需的背景
+
+- **agent harness 是什么**（本笔记补充（前置））：harness 指模型权重之外、包住模型的那层控制结构——system prompt、可用工具及其 schema、控制流（循环、分支、重试）、外部记忆与技能库。同一个模型换 harness 就换行为，所以 harness 本身是可优化对象。
+- **本篇的 harness 具体是什么**（本笔记补充（前置））：本篇把它收窄成**技能集合**。$\mathcal{H}_i$ 只是自然语言 guidance 条目，不含工具实现、控制流代码或 prompt 模板；原文 §3.1 称其为 “structured set of reusable guidance entries”，并说它 external to the frozen solver、是 control scaffold。读后面公式时，$\mathcal{H}$ 始终是这个技能库，不是整个 agent 程序。
+- **「冻结模型、只改 harness」的含义**（本笔记补充（前置））：solver $\mathcal{A}$ 的参数在整条任务流上不动，改进全部落在外部状态：$\mathcal{H}_i \to \mathcal{H}_{i+1}$，而 $\mathcal{A}$ 不变（原文 §3.1 末句 “keeping the solver parameters fixed”）。好处是产物可读、可审计、可跨运行复用（Figure 5 给了跨模型迁移的一个例子）；代价是没有梯度，更新只能靠 LLM 读写文本，因此成败取决于评价信号是否可靠。
+- **RSI 循环与在线演化**（本笔记补充（前置））：递归自我改进（recursive self-improvement）的一般形式是「提议 → 评估 → 采纳 → 部署」反复执行，让系统改写自己的某个可写部分。Evo-Harness 的可写部分是 harness 而不是代码，一轮循环恰好是一个 batch；它不是新训练目标，而是把 RSI 的「改什么」限定在可读文本上。
+- **为什么用任务流而不是固定训练集**（本笔记补充（前置））：离线设定可以先收集一批轨迹，再离线分析、挖模式、迭代技能（原文 Figure 2a）；在线设定里任务按时间顺序到达，每个任务只执行一次，没有第二次机会，也不能回头补采数据（Figure 2b）。方法因此必须在「做完就丢」的条件下把一次执行立刻转成对后续任务有用的状态，评测也随之变成沿流逐题的平均，而不是固定测试集上的一次性分数。这也意味着在线分数混合了「适应」与「泛化」，不能直接当 held-out 泛化读。
+- **四步闭环分别在做什么**（本笔记补充（前置））：选择把 harness 的一小部分放进当前上下文，决定这一次的行为；注入把它拼成实际输入；执行产生带反馈的 context，是整轮里唯一的新信息；编译把 context 变回 harness，改写状态。下一批的选择再读到新状态，于是「状态 → 行为 → 证据 → 状态」闭合。
+- **为什么必须闭环、不能只做一半**（本笔记补充（前置））：不选择则上下文被整库撑爆；不执行则没有新证据；不编译就退化成检索式复用；选择与编译不分离，就无法判断改进来自「检索到合适条目」还是「写出了好条目」——本文按这个分离做消融（Table 3 的 General/Topic、proposal 两组）。
+- **verifier 与负反馈**（本笔记补充（前置））：verifier 是对执行结果的外部判定，给出结果 $y$（成功/失败）与反馈 $f$（失败消息、错误栈、测试输出、状态差异、rubric 判定）。本篇只用它做两件事：决定要不要反思（失败或负反馈才产生候选，原文 Eq 6），以及为候选提供 `evidence` 字段。没有外部判定、只让 LLM 自评时，未经验证的教训也会被写进 harness；Table 4 的 Self-Generated 低于 No Evolve 就是这个机制的直接后果。
+- **三个对照方法各改什么**（本笔记补充（前置），定位据本仓库 00198/00212/00199 笔记）：Self-Harness 让同一个固定模型自提议、自编辑 harness，没有独立 selector 与两级结构；RRSI 进化 harness **源码**，候选要过三道非补偿准入；HarnessX 进化**类型化 harness 配置**（模型角色、processor、prompt、工具、控制流），Critic 提修改、确定性门决定接受。三者的可写对象都比本篇更靠「代码/配置」一侧，准入门也更硬；本篇是技能文本 + evolver 判断 + 无独立门，这个对照解释了后面消融的设计取舍。
+
 ### 数据流：一批任务怎么走
 
-Algorithm 1（p5）的循环：
+Algorithm 1（p5）的循环。输入是任务批 $\{B_1,\dots,B_K\}$、冻结 solver $\mathcal{A}$ 与初始 harness $\mathcal{H}_1$；第 $i$ 轮先把候选集清空（$R_i\leftarrow\varnothing$），再遍历 batch：
 
-1. 对 batch 里每个任务，`Select` 当前 harness 的一个子集并注入；
-2. 冻结 solver 执行，得到轨迹、结果与反馈；
-3. 执行失败或收到负反馈时，solver 做 reflection，产出一条候选记忆（§3.2）；
-4. 整个 batch 结束后，evolver 同时做 `CompileTaskType` 与 `CompileCrossTask`；
+1. 对 batch 里每个任务，`Select` 当前 harness 的一个子集并注入（原文 Eq 2–3）；
+2. 冻结 solver 执行，得到轨迹、结果与反馈，记成 context（原文 Eq 4–5）；
+3. 执行失败或收到负反馈时，solver 做 reflection，产出一条候选记忆并加入 $R_i$（原文 Eq 6，§3.2）；
+4. 整个 batch 结束后，evolver 同时做 `CompileTaskType` 与 `CompileCrossTask`，得到 $O_i^{\mathrm{type}}$ 与 $O_i^{\mathrm{cross}}$，合并为 $O_i$（Algorithm 1 第 12–14 行）；
 5. `ApplyEdits` 得到 $\mathcal{H}_{i+1}$，用于下一批。
 
 **逐项读法**：第 1 步是检索与注入（受 $b$ 限制）；第 2 步是唯一与环境交互、产生新证据的步骤；第 3 步把执行结果转成候选，且只在失败或负反馈时触发；第 4 步的两个编译分别面向 topic 与 general，共用同一批候选；第 5 步是唯一的 harness 写回点，写回后 $\mathcal{H}_{i+1}$ 才在下一批生效。
 
 两个设计含义：**更新是批级的**（batch 内始终用同一个 $\mathcal{H}_i$，evolver 才能横向比较同一批的多条失败）；**更新与执行解耦**（solver 只负责做题和写候选，evolver 负责对照当前 harness 做编辑），这也是后面能分别消融 proposal、general/topic、feedback、pairing 的原因。
 
-伪代码与正文有一处不一致：Algorithm 1 第 9 行对每个任务都写 `Reflect`，§3.2 说只有失败或负反馈才产生候选。机制描述以 §3.2 为准，引用伪代码时不要把「每个任务都反思」当成实际流程。
+伪代码与正文有一处不一致：Algorithm 1 第 9 行对每个任务都写 `Reflect`，§3.2 与 Eq (6) 说只有失败或负反馈才产生候选。机制描述以 §3.2 为准，引用伪代码时不要把「每个任务都反思」当成实际流程。另外 Algorithm 1 第 12–13 行的两个编译各自读同一组 $(\mathcal{H}_i,R_i)$，是并行还是串行执行、两者是否互相看到对方的编辑，原文没有说明。
 
 ![Figure 3 Evo-Harness 框架](assets/figure3-overview.png)
 
 *图 1（原文 Figure 3，p4）：任务批与当前 harness 注入执行，产生 context（input / actions / outcome / issues），reflection 得到候选记忆，evolver 编辑成 cross-task patterns 与 task-type procedures。*
 
-### 选择与注入：原文 Eq (1)–(2)
+### 选择与注入：原文 Eq (1)–(3)
+
+**原文 Eq (1)–(2)**
 
 ```math
 \mathcal{H}_i = \{h_i^1, \dots, h_i^{n_i}\}, \qquad
 S_{i,j} = \mathrm{Select}(x_{i,j}, \mathcal{H}_i; b), \quad |S_{i,j}| \le b
 ```
 
-**逐项读法**：$\mathcal{H}_i$ 是第 $i$ 批可用的 guidance 集合，每条 $h_i^k$ 有自己的触发条件与作用域；$S_{i,j}$ 是给任务 $x_{i,j}$ 选出的子集，最多 $b$ 条。这里把「给模型看什么」变成了一个独立的检索问题：既不把整个 harness 塞进上下文，也不让 harness 无限增长直接压垮 prompt 预算。
-
-### 执行：注入与四元组
+**原文 Eq (3)**
 
 ```math
-\tilde{x}_{i,j} = \mathrm{Inject}(x_{i,j}, S_{i,j}), \qquad
-(\tau_{i,j}, y_{i,j}, f_{i,j}) = \mathcal{A}(\tilde{x}_{i,j})
+\tilde{x}_{i,j} = \mathrm{Inject}(x_{i,j}, S_{i,j})
 ```
 
-（原文 §3.1 的执行链；现有笔记记录了上下文对应式 5，没有记录这一块的逐式编号。）
+**逐项读法**：$\mathcal{H}_i$ 是第 $i$ 批可用的 guidance 集合，每条 $h_i^k$ 有自己的触发条件与作用域；$S_{i,j}$ 是给任务 $x_{i,j}$ 选出的子集，最多 $b$ 条（注入预算）；`Inject` 只把选中的这 $|S_{i,j}|$ 条拼进任务输入，得到 $\tilde{x}_{i,j}$。这里把「给模型看什么」变成了一个独立的检索问题：既不把整个 harness 塞进上下文，也不让 harness 无限增长直接压垮 prompt 预算。$b$ 的取值原文没有给，附录 F 给的 5+5 是**技能库容量上限**，不是每题注入条数，两者不要混。
 
-**逐项读法**：`Inject` 把选中的规则拼进任务输入；$\mathcal{A}$ 是冻结的 solver，返回轨迹 $\tau$、结果 $y$、反馈 $f$。$f$ 可以是 verifier 结果、单测输出、工具诊断或 judge 反馈，后续 reflection 与 evolver 都只依赖它，不依赖额外的人工标注。
+### 执行与上下文：原文 Eq (4)–(5)
+
+**原文 Eq (4)**
+
+```math
+(\tau_{i,j}, y_{i,j}, f_{i,j}) = \mathcal{A}(\tilde{x}_{i,j})
+```
 
 **原文 Eq (5)**
 
@@ -177,11 +197,15 @@ S_{i,j} = \mathrm{Select}(x_{i,j}, \mathcal{H}_i; b), \quad |S_{i,j}| \le b
 c_{i,j} = (x_{i,j}, \tau_{i,j}, y_{i,j}, f_{i,j})
 ```
 
-**逐项读法**：一次执行被记成四元组，作为候选记忆的唯一原料。$x$ 说明任务是什么，$\tau$ 说明怎么走的，$y$ 说明结果，$f$ 给出判定依据或诊断信息；只有 pass/fail 时 $f$ 仍可用，但 Table 4 显示反馈的信息量会影响更新质量。
+**逐项读法**：$\mathcal{A}$ 是冻结的 solver，吃注入后的输入，返回轨迹 $\tau$（动作序列）、结果 $y$、反馈 $f$；$f$ 可以是 verifier 结果、单测输出、工具诊断或 judge 反馈。$c_{i,j}$ 把「任务是什么（$x$）、怎么走的（$\tau$）、结果（$y$）、判定依据（$f$）」记成一个四元组，作为候选记忆的唯一原料；只有 pass/fail 时 $f$ 仍可用，但 Table 4 显示反馈的信息量会影响更新质量。注意 $c$ 里没有模型参数，也没有 harness 本身——它只是这一轮的证据。
 
 ### 候选记忆：只从失败里取（原文 Eq (6)–(7)）
 
-§3.2 的规则是：只在该执行失败或收到负反馈时，产出一条候选记忆（原文 Eq (6)）；候选的表示是
+**原文 Eq (6)**（仅当该执行失败或收到负反馈时才调用）
+
+```math
+r_{i,j} = \mathrm{Reflect}(c_{i,j})
+```
 
 **原文 Eq (7)**
 
@@ -189,11 +213,20 @@ c_{i,j} = (x_{i,j}, \tau_{i,j}, y_{i,j}, f_{i,j})
 r = (\mathrm{lesson}, \mathrm{trigger}, \mathrm{evidence}, \mathrm{scope}_{\mathrm{hint}})
 ```
 
-**逐项读法**：`lesson` 是这次到底学到了什么；`trigger` 是什么情况下应该调用它；`evidence` 是支撑这条教训的执行证据；`scope_hint` 是「更像跨任务规则，还是某个任务类型的局部流程」。四个字段合起来让 evolver 能判断这条教训是否过度拟合了某次执行——这正是「带证据的教训」与「原始轨迹」的区别。
+**逐项读法**：Eq (6) 里没有可学参数，`Reflect` 就是 solver 用同一份 $c_{i,j}$ 写一段结构化教训；上面的触发条件是本篇的关键设计——成功执行不产生候选，因为成功里可能混着偶然路径和任务特有细节，写进 harness 会把噪声固化成规则。Eq (7) 的四个字段：`lesson` 是这次到底学到了什么；`trigger` 是什么情况下应该调用它；`evidence` 是支撑这条教训的执行证据；`scope_hint` 是「更像跨任务规则，还是某个任务类型的局部流程」。四个字段合起来让 evolver 能判断这条教训是否过度拟合了某次执行——这正是「带证据的教训」与「原始轨迹」的区别。
 
-现有笔记没有记录候选记忆的序列化格式；harness 条目本身的形态是 Markdown skill files + lightweight YAML metadata（附录 F），但那是编译产物的形态，不是候选的形态。reflection 阶段**不跟当前 harness 对照**，所以它产出的是候选信号，不是最终编辑（§3.2）。
+原文没有给候选记忆的序列化格式（JSON、Markdown 还是纯文本），也没有说 `scope_hint` 的取值集合；附录 E.1 的 proposal prompt 只要求选一个 broad topic 并标 NEW / ENHANCE / NONE，E.2 的 curator prompt 用 ACCEPT / MERGE / SKIP，两者都与 Eq (10) 的 ADD / MERGE / REVISE / SKIP 不完全对应（见复核档案）。候选是中间产物，不是 harness 条目；harness 条目的形态是 Markdown skill files + YAML metadata（附录 F），那是编译之后的样子。reflection 阶段**不跟当前 harness 对照**，所以它产出的是候选信号，不是最终编辑（§3.2）。
 
-### 编译：evolver 不是追加，而是编辑（原文 Eq (10)–(11)）
+### 编译：evolver 不是追加，而是编辑（原文 Eq (8)–(11)）
+
+**原文 Eq (8)–(9)**
+
+```math
+R_i = \{r_{i,j}\}_{j=1}^{m_i}, \qquad
+O_i = \mathrm{Evolver}(\mathcal{H}_i, R_i)
+```
+
+**原文 Eq (10)–(11)**
 
 ```math
 o = \pi_{\mathrm{evolve}}(r, \mathcal{H}_i, R_i), \qquad
@@ -201,9 +234,9 @@ o \in \{\mathrm{ADD}, \mathrm{MERGE}, \mathrm{REVISE}, \mathrm{SKIP}\}, \qquad
 \mathcal{H}_{i+1} = \mathrm{ApplyEdits}(\mathcal{H}_i, O_i)
 ```
 
-**逐项读法**：每条候选不是直接 append，而是被 $\pi_{\mathrm{evolve}}$ 映射成「新增 / 合并 / 修订 / 跳过」之一；$O_i$ 是这一批编辑的集合，最后统一应用到 harness。evolver 同时看到 $\mathcal{H}_i$ 与 $R_i$，所以能判断这条是否已被覆盖、是否与旧条目冲突。作者把这一步称为从 memory store 到 compiled guidance 的转变（§3.2）。
+**逐项读法**：Eq (8) 把一个 batch 的候选并成 $R_i$，上界是 $m_i$，但只有失败或负反馈的任务才产生条目，所以实际通常更小；Eq (9) 的 `Evolver` 是批级算子，同时读当前 harness 与整批候选，输出编辑集合 $O_i$；Eq (10) 把它拆到单条候选：每条候选不是直接 append，而是被 $\pi_{\mathrm{evolve}}$ 映射成「新增 / 合并 / 修订 / 跳过」之一，之所以还传 $R_i$，是让 evolver 能跨候选去重、合并同源信号；Eq (11) 把 $O_i$ 一次性应用到 harness。evolver 同时看到 $\mathcal{H}_i$ 与 $R_i$，所以能判断这条是否已被覆盖、是否与旧条目冲突。作者把这一步称为从 memory store 到 compiled guidance 的转变（§3.2）。
 
-这里没有可微目标，也没有 verifier 门控：编辑是否被接受由 evolver 判断。与 retrieval 的区别是信息流向——retrieval 把案例放回上下文，compilation 把案例压短成规则；前者保真但噪声大，后者有信息损失但更接近行为指导（本笔记判断）。
+这里没有可微目标，也没有 verifier 门控：编辑是否被接受由 evolver 判断，落盘后立即对下一批生效，不会回滚。与 retrieval 的区别是信息流向——retrieval 把案例放回上下文，compilation 把案例压短成规则；前者保真但噪声大，后者有信息损失但更接近行为指导（本笔记判断）。
 
 ### 两级 harness
 
@@ -212,20 +245,19 @@ o \in \{\mathrm{ADD}, \mathrm{MERGE}, \mathrm{REVISE}, \mathrm{SKIP}\}, \qquad
 | Cross-task patterns（general） | 规划、工具使用、验证、失败恢复等跨任务策略 | 多个任务/多个 topic 反复出现的模式 |
 | Task-type procedures（topic） | 针对重复出现的任务格式、界面、环境或领域的局部流程 | 同一类任务（如某个 repo、某类网页操作）内的做法 |
 
-论文说两级**不是给单次执行预先贴的标签**，而是 evolver 在过滤、比较、整合候选时「涌现」出来的（§3.3）。但从实现看层级本身是设计好的：prompt 要求 solver 选一个 broad topic，general curator 专门找跨 context 重复出现的模式（附录 E）。更准确的说法是：**两级结构固定，哪些内容进入哪一级是涌现的**。这一点在解读 Table 3 时很重要。
+两级对应 Algorithm 1 的两个编译函数：`CompileCrossTask` 比较跨任务记忆、抽共同的操作结构，产出 $O_i^{\mathrm{cross}}$；`CompileTaskType` 保留局部流程，产出 $O_i^{\mathrm{type}}$；最后 $O_i = O_i^{\mathrm{type}} \cup O_i^{\mathrm{cross}}$。论文说两级**不是给单次执行预先贴的标签**，而是 evolver 在过滤、比较、整合候选时「涌现」出来的（§3.3）。但从实现看层级本身是设计好的：prompt 要求 solver 选一个 broad topic，general curator 专门找跨 context 重复出现的模式（附录 E）。更准确的说法是：**两级结构固定，哪些内容进入哪一级是涌现的**。这一点在解读 Table 3 时很重要。
 
 ### 与已有方法的结构差异
 
-| 做法 | 改什么 | 反馈怎么用 | 代价 |
-| --- | --- | --- | --- |
-| 检索式经验复用 | 下一次上下文 | 原文或摘要直接回填 | 噪声与过度具体 |
-| 权重级 RL / SFT | 模型参数 | 梯度 | 训练成本、信号稀疏 |
-| harness 源码进化 | 可执行代码 | 测试或验证门 | 工程复杂度、准入设计 |
-| **Evo-Harness** | Markdown 技能条目 | batch 级编辑 | 依赖接地反馈、无回滚 |
+一句话版：检索式复用改「下一次的上下文」、RL/SFT 改「模型参数」、harness 源码进化改「可执行代码」，本篇改「Markdown 技能条目」，用 batch 级编辑代替梯度或验证门（完整对照表见前面「核心想法」）。差别不在效果宣称，而在**可写对象**：对象越靠近代码，越能表达控制流，也越需要准入门；对象是自然语言时，表达力换来了可读与可迁移，代价是没有回滚、只能靠 evolver 的判断力。
 
 ### 实现约束（据附录 F）
 
 harness 存成 Markdown skill files + lightweight YAML metadata，每条有 `trigger`、一条短的可执行规则、可选 `evidence`、以及 `scope`（cross-task 还是 task-type）。默认 batch size 16，general skills 最多 5 条、每个 task-type topic 下最多 5 条；选择由 Claude Sonnet 4.5 执行。论文没有描述版本化、回滚或逐条准入，也没有报告实际 topic 数与技能总数；仓库 launcher 的 per-benchmark 配置与论文默认值并不完全一致，细节见同目录复核档案。
+
+### 延伸阅读
+
+以下只用于定位，不读不影响本节：Self-Harness（[00198](https://arxiv.org/abs/2606.09498)）是「同一模型自提议、自编辑」的最近对照；RRSI（[00212](https://arxiv.org/abs/2609.24972)）与 HarnessX（[00199](https://arxiv.org/abs/2606.14249)）分别把可写对象放在 harness 源码与类型化配置上，并各带独立准入门；Harness²（[00220](https://arxiv.org/abs/2610.14224)）处理没有可靠 verifier 的开放任务，与本篇「必须有接地反馈」的前提互补。
 
 ---
 

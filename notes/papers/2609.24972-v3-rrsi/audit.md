@@ -201,4 +201,73 @@
 - 原「工程视角」整节（执行序、成本与规模、超参表、$\beta_1$ 标定、仓库结构、`DomainGuard`、critic 判定风格）；
 - 原「实验与证据」整节：设置与 OOD 判分口径、Figure 1/2 图注与读数、Table 1 完整读数与读法、Figure 3 的 Δ 与 95% CI 表、Table 2 消融、Table 3/4/7 稳健性、Figure 4 成本、Table 9 定性证据；
 - 原「局限与待确认问题」完整版，含「尚无实验证据的问题」；
-- 读者版正文保留的 2 张配图（Figure 1、Figure 2）与 5 个公式块（Eq 8、4、5、6–7、17）。
+- 读者版正文保留的 2 张配图（Figure 1、Figure 2）与 5 个公式块（Eq 8、4、5、6–7、17）；2026-11-28 方法自足复核后公式块增至 15 个，见下一节。
+
+## 2026-11-28 方法自足与公式复核
+
+- **原文版本**：`/tmp/opencode/pdfs/2609.24972-v3-rrsi.pdf`，v3，27 个 PDF 物理页；sha256 `26f8b5417f8a60c9284bb4a36d3981c41b8e071134aea0bf3402fe9584c8cd76`。本轮用 pymupdf 逐页取矢量文本核对，未改「阅读日期」行，未重下其他版本。
+- **核对范围**：§3（p.3–6）、§4.1 实现细节（p.7）、附录 C（p.19）、附录 D（p.19–22）、Table 5（p.23）；公式 (1)–(17)、Algorithm 1/2（p.20）。逐项核对变量、上下标、系数、mask、求和范围与分支条件。
+- **公式结论**：
+  - (1) p.3：$S(H;D)=\mathbb E_{x\sim D}\mathbb E_{\tau\sim A(\cdot|x)}[r(x,\tau)]$、$C$ 同构；笔记新增复写，符号一致。
+  - (2) p.3：无约束循环 $\mathcal H_t\sim P_0(\cdot|H_t,\mathcal F_t)$、$H_{t+1}=\arg\max_{H'\in\mathcal H_t\cup\{H_t\}}\hat S(H';D_{\text{evolve}})$；作为前置知识复写，符号一致。
+  - (3) p.3：$\hat S,\hat C$ 的 $1/(k|D_{\text{evolve}}|)\sum_x\sum_{j=1}^k$ 双求和；新增复写，范围与分母一致。
+  - (4) p.5：$b_t=\lceil b_{\min}+(b_{\max}-b_{\min})\cdot\frac12(1+\cos(\pi t/T))\rceil$；原笔记已对，未改。
+  - (5) p.6：$\hat S(H')\ge S^\star-\delta$；原笔记已对，未改。
+  - (6) p.6：$\Delta S=\hat S(H')-\hat S(H_t)$、$\Delta C=(\hat C(H')-\hat C(H_t))/\hat C(H_t)$；原笔记只写 Eq (7) 并在符号表标「原文未给显式定义」，本轮补公式并改符号表。
+  - (7) p.6：$\Delta C\le\beta_0+\beta_1\Delta S$；原笔记已对，未改。
+  - (8) p.19：$\mathcal H_t\sim P_{\text{reg}}(\cdot|H_t,\mathcal F_t,\mathcal L_t,b_t,\mathcal E_t,\mathcal B_t)\subseteq\Omega(H_t)$、$H_{t+1}=\arg\max_{H'\in\mathcal H_t\cap\mathcal A_t}\hat S(H')$；原笔记已对，未改。
+  - (9) p.20：$\lVert z_t\rVert_0\le b_t$；原笔记只在正文提「基数约束」，本轮补公式。
+  - (10) p.21：$\mathcal L_t=\{(t_i,\ell_i,h_i,d_i,\Delta S_i,\Delta C_i,a_i):i\le n_t\},a_i\in\{0,1\}$；本轮补公式，修正 $a_i$ 的「原文未定义」说法。
+  - (11) p.21：$\mathcal T_t=\{\ell_i:i\le n_t\}$、$g_t(\ell)=\max\{\Delta S_i:\ell_i=\ell,t-t_i\le n_{\text{prune}}\}$、$\max\varnothing=-\infty$；本轮补公式。
+  - (12) p.21：9 类组件词表 `prompt / control_flow / config / output_plumbing / context_mgmt / client_tool / skill / memory / subagent`；本轮在正文列出。
+  - (13) p.21：$\mathcal E_t=(\sigma_t,U_t,m_{\text{draft}})$、$\sigma_t=\mathbf1[\hat S_t-\hat S_{t-w}\le\delta]$、$U_t=K\setminus\mathcal T_t$；本轮补公式。
+  - (14) p.21：$\mathcal B_t=\{\ell\in\mathcal T_t:g_t(\ell)\le0\}$；本轮补公式。
+  - (15) p.22：$K_{\text{str}}=\{\text{client\_tool},\text{skill},\text{memory},\text{subagent}\}$；本轮补公式。
+  - (16) p.22：$\nu_t(H')=\sum_{\ell\in K_{\text{str}}}\mathbf1[\ell\in\text{comp}(H')\wedge N_t(\ell)=0]$；本轮补公式，修正符号表「组件计数」为「组件类型数」。
+  - (17) p.22：$w_s\Delta S-w_c\Delta C+w_n\nu_t(H')>0$；原笔记已对，补「coding 取 $w_s=0$」的限定。
+- **新增前置知识**（均标「本笔记补充（前置）」）：
+  1. agent harness 与冻结模型、只改 harness 的设定（原文 §2 有定义，本节做自足化复述）；
+  2. RSI 的提议—评估—选择循环与 Eq (2)（原文 §2 有，复写并补公式）；
+  3. A–G 各正则项约束的对象（原文 §3、Figure 2 有，归纳）；
+  4. L0/Lasso/Ridge 只是功能类比、不是带范数惩罚的目标（原文 §3.1、附录 D 开头有，复述并明确「不是 $\lambda\lVert\theta\rVert_p$」）；
+  5. 接受准则、incumbent 更新与 held-in/held-out 的关系（原文 §3.3、Algorithm 2 有，归纳）；
+  6. 四个 baseline 的一句话定位（原文附录 C，p.19）。
+  以上 ①–⑤ 的「定义 + 直觉」是补充背景，具体公式与符号均来自原文；⑥ 是附录 C 的压缩，不是新事实。
+- **修正项**：
+  1. 符号表 $\Delta S,\Delta C$ 由「原文未给显式定义」改为 Eq (6) 的显式定义；
+  2. 符号表 $E_t$ 由「原文未定义」改为 D.2 的原子编辑池（每轮从 $\Omega(H_t)$ 重抽、大小可变）；
+  3. 符号表 $a_i$ 由「第 $i$ 个候选的接受判定、原文未定义」改为 Eq (10) 的「第 $i$ 条编辑记录是否随其候选成为当轮赢家」；
+  4. $\nu_t(H')$ 由「组件计数」改为 Eq (15)(16) 的「结构组件类型数」，并补 $N_t(\ell)$、$\mathrm{comp}(H')$；
+  5. 「选择侧四项非补偿性门槛」改为「非补偿性准入与结构剪枝」：D 是评测前筛查，E/F/领域守卫决定 $\mathcal A_t$，G 不参与准入、只把删除目标交给下一轮 proposer；原「四项都过之后」同步改；
+  6. 符号表补 $\pi,A,D_{\text{evolve}},S,C,r,c,\hat S,\hat C,N_t,\mathrm{comp},K_{\text{str}},\ell,t_i,\ell_i,h_i,d_i,n_t$ 等；$S^\star$ 明确为「已接受 incumbent 的 evolve 最好分，由 $\hat S_{t+1}$ 更新」；
+  7. 正文补 Eq (9)(10)(11)(13)(14)(15)(16) 七组公式块与 Eq (1)(3)(6) 三组定义块；Eq (17) 的「省 token 或新结构」限定到 coding（$w_s=0$）；
+  8. 数据流第 1 步明确 proposer / analyst / critic 与冻结 policy 同为 Claude Opus 4.8，只是角色不同，不是外部 LLM；
+  9. 核心结论/核心想法里把正则类比写成「四项」、或把 RRSI 说成「只在接受侧加一道筛子」的表述，改为「三类经典正则的功能类比 + 噪声地板与泄漏筛查」，并明确提议侧也加约束；「四项非补偿门槛」改为「泄漏/噪声/成本/领域守卫非补偿，剪枝是跨轮删除指令」；
+  10. 「与已有方法的结构差异」表的「目标函数 / 梯度」改为「通常不显式正则化，直接按 evolve 分取最高」。
+- **未决 / 原文自身张力**：Eq (17) 的 $w_s,w_c,w_n$ 在 §D.3 称「reported in Table 5」，但 Table 5（p.23）没有这三行，正文只给 coding 的 $w_s=0$；本轮在符号表按「原文未给具体数值」处理。`DomainGuard` 的检查内容原文只在 Algorithm 2 与 §D.3 各一句，未展开；「约 80 条编辑池」出自 §E.1，不是 §3 的方法定义。
+
+## 2026-11-28 独立审计（方法自足版）
+
+- **基准**：`/tmp/opencode/pdfs/2609.24972-v3-rrsi.pdf`，27 页，968,169 B，sha256 `26f8b5417f8a60c9284bb4a36d3981c41b8e071134aea0bf3402fe9584c8cd76`（与上节记录一致）。
+- **核对范围**：Eq (1)–(3) p3、Eq (4) p5、Eq (5)–(7) p6、Eq (8) p19、Algorithm 1/2 与 Eq (9) p20、Eq (10)–(14) p21、Eq (15)–(17) p22、Table 5 p23、Table 1 p8、Table 2 p9、Table 7 p25。
+- **确认**：Eq (1)–(17) 的条件项、上下标、分支、求和范围、`clip` 与成功率门槛逐项与原文一致；Algorithm 1/2 的初始化、$v_{\mathrm{best}}$ 贪心更新、$S^{\star}$ 只升不降、$a_i$ 记录与原文一致；「$L_0$/Lasso/Ridge 只是功能类比、不是带范数惩罚的目标」与 §3.1 和附录 D 开头一致；Table 1/2 主结果数字未改。
+- **修正**：
+  1. 「Algorithm 2 第 16–18 步」改为「第 16 步；第 17–18 步更新 $S^{\star}$ 与台账」，避免把簿记读成选择步骤。
+  2. 「论文没有实验」改为「论文没有报告这样的实验」（换弱 proposer 后的检验）。
+- **仍无法确认**：$w_s,w_c,w_n$ 的数值（§D.3 称在 Table 5，但该表没有这三行）；`DomainGuard` 的具体检查（原文未展开）。
+- **doc_lint**：通过（独立公式块 15、行内公式 247、0 问题）。
+
+## 2026-11-29 第三轮独立审计
+
+- **基准**：arXiv:2609.24972v3，27 页，sha256 `26f8b5417f8a60c9284bb4a36d3981c41b8e071134aea0bf3402fe9584c8cd76`；本轮重抽 p3–p9（§2–§4）、p19–p23（附录 D/E），不沿用前两轮结论。
+- **确认（页/式号）**：
+  - Eq (1) p3、Eq (2) p3、Eq (3) p3、Eq (4) p5、Eq (5) p6、Eq (6) p6、Eq (7) p6、Eq (8) p19、Eq (9)–(17) p20–p22 与笔记逐项一致；Eq (4) 的余弦退火与 `ceil`、Eq (6) 的 $\Delta C$ 分母、Eq (9) 的 `‖z_t‖_0≤b_t`、Eq (14) 的 $g_t(\ell)\le0$、Eq (17) 的带内规则均无误。
+  - Algorithm 1/2 p20：第 3 行 $\sigma_t$、4–5 行 $T_t/U_t$、7 行 $\mathcal B_t$、10 行「critic 读 diff」、16 行 argmax、17–18 行 $S^\star$/台账，与笔记的步骤引用一致。
+  - 七项正则 A–G 与 Figure 2 p4 对应；Table 5 p23 的 $T,k,\delta,b_{\min},b_{\max},w,m_{\mathrm{draft}},n_{\mathrm{prune}},\beta_0,\beta_1$ 与笔记一致（$\delta=0.017/0.004/0.020$）。
+  - Table 1 p8、Table 2 p9、Table 3 p9、Table 7 p25 的复跑分歧 ≤1.8 分，与笔记一致。
+- **修正**：
+  1. 符号表给 $\mathcal E_t$ 补注：原文 Eq (13) 写作 $E_t$，与 §D.2 的原子编辑池 $E_t$ 同形不同物；笔记用花体区分（p20–p21）。公式与数值未动。
+  2. Eq (4) 的逐项读法补一个取整细节：算法按 $t=0,\dots,T-1$ 跑（§D.1 p19），最后一轮 $t=T-1$ 的余弦值仍略大于 $-1$，向上取整后 $b_t=2$（三组参数分别 $1.012/1.018/1.005\to2$），$b_{\min}=1$ 是调度下界而非实际取到的值；原文 §E.1 p23 却说 closing rounds “carry a single edit”，两者不一致。笔记原来写“后期只留单一可归因的改动”，现补上这一限定。
+- **仍无法确认**：$w_s,w_c,w_n$ 的数值（§D.3 称在 Table 5，但该表没有）；`DomainGuard` 的具体检查。同上轮。
+- **校验**：`doc_lint.py` 通过（独立公式块 15、行内公式 260、0 问题）。
+

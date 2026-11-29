@@ -5,7 +5,7 @@
 | 项 | 内容 |
 | --- | --- |
 | 标题 | CoworkOS: Scaling Agent Coworkers for Real-world Automation |
-| 作者/机构 | CoworkOS Team，40 位作者；共同一作 Jiajie Jin、Guanting Dong、Chengjun Pan，通讯作者 Tao Gui、Yutao Zhu、Zhicheng Dou（p.22）。第一机构 Renmin University of China，另有 Fudan、Peking University、Shanghai Jiao Tong、NUS、ECNU |
+| 作者/机构 | CoworkOS Team，40 位作者；共同一作 Jiajie Jin、Guanting Dong、Chengjun Pan，通讯作者包括 Tao Gui、Yutao Zhu、Zhicheng Dou 等 8 位（p.22 标 †）。第一机构 Renmin University of China，另有 Fudan、Peking University、Shanghai Jiao Tong、NUS、ECNU |
 | 来源 | arXiv:2611.03178v1（[abs](https://arxiv.org/abs/2611.03178v1) / [HTML](https://arxiv.org/html/2611.03178v1)） |
 | 版本 | v1，2026-11-02 提交，34 页（含附录）；CC BY-NC-SA 4.0 |
 | 项目页 / 代码 | [coworkos-ai.github.io](https://coworkos-ai.github.io/)；[github.com/RUC-NLPIR/CoworkOS](https://github.com/RUC-NLPIR/CoworkOS)（MIT） |
@@ -97,41 +97,81 @@ RSI 案例的第二轮只用 135 条此前未用过的轨迹、靠重复采样�
 
 | 符号 | 含义 | 维度 / 取值 |
 | --- | --- | --- |
+| $T$ | 一个 agent 任务 | $T=(g,E,A,V,B)$；交互轨迹记作 $\tau$，被接受记作 $V(\tau)=1$ |
 | $g$ | 用户目标 | 文本 |
+| $E,A,V,B$ | 环境 / 动作空间 / 验收判据 / 资源预算 | 原文 Eq (1) |
+| $s_k,u_k,\epsilon_k$ | 第 $k$ 个决策边界的环境状态 / 人的指令或**直接编辑** / 外部来源与在跑进程带来的变化 | 原文 Eq (2) |
+| $a_k$ | 第 $k$ 个决策边界的 agent 动作 | 原文 Eq (2)；$a_t^{\mathrm{M}}$ 是它在 Main 上的特例 |
+| $F_E,O_E,o_k$ | 环境转移函数 / 观察函数 / 第 $k$ 步观察 | 原文 Eq (2) |
 | $h_t^{\mathrm{M}}$ | Main 在第 $t$ 步保留的交互历史 | — |
 | $\mathcal{F}_t$ | 第 $t$ 步新到达的反馈 | 执行结果、用户指示 |
 | $\pi_{\mathrm{M}},a_t^{\mathrm{M}}$ | Main 的模型策略 / 第 $t$ 步动作 | — |
-| $d_i$ | 第 $i$ 份委派（作业定义） | 目标、约束、证据形式 |
+| $d_i,t_i$ | 第 $i$ 份委派（作业定义）/ 它的派发步 | 目标、约束、证据形式 |
 | $b(\cdot)$ | 从 Main 历史截取有界近期背景的投影 | 原文未给截取规则 |
 | $\Gamma_i,\mathcal{S}_i$ | 授予 Subagent $i$ 的能力（工具与资源）/ 精简 skill 目录 | 完整 skill 正文按需取 |
 | $\Phi_{\mathrm{S}},c_{i,0}$ | 组装 Subagent 上下文的函数 / 初始上下文 | — |
-| $r_i$ | Subagent 返回的贡献 | $(y_i,P_i,\sigma_i)$ |
+| $\tau_i$ | Subagent 的本地动作轨迹 | 留在运行时，不进 Main |
+| $r_i$ | Subagent 返回的贡献 | $(y_i,P_i,\sigma_i)$；与资源 $r$ 不是一回事 |
 | $y_i,P_i,\sigma_i$ | 报告 / 输出与支撑记录的引用 / 执行状态 | — |
 | $\xi_k$ | Coordinator 在第 $k$ 个事件后的状态 | 队列、租约、确认 |
-| $e_{k+1},F_{\mathrm{C}}$ | 第 $k+1$ 个事件 / 协调器状态转移函数 | — |
+| $e_{k+1},F_{\mathrm{C}}$ | 第 $k+1$ 个事件 / 协调器状态转移函数 | 原文 Eq (5) |
+| $G_t,V_t,E_t^{\mathrm{hier}},E_t^{\mathrm{peer}}$ | 通信图 / 参与主体（Main + Subagent）/ 涉及 Main 的边 / Subagent 对等边 | 原文 Eq (6)；$V_t$ 与 Eq (1) 的验收判据 $V$ 无关 |
 | $r=(\iota,\kappa,x,v)$ | 资源四元组：身份 / 种类 / 应用自有内容 / 已提交修订号 | — |
-| $u,\hat v,\alpha$ | 一次编辑操作 / 它声明的基线版本 / 操作者（人或 agent） | — |
+| $u,\hat v,\alpha$ | 一次编辑操作 / 它声明的基线版本 / 操作者（人或 agent） | 与 Eq (2) 的 $u_k$ 同名不同义 |
 | $T_\kappa$ | 按领域适配器语义应用改动的函数 | — |
+| $r_t,v_t,v_a$ | 时刻 $t$ 的资源 / 当前修订号 / 该 agent 上次已确认的修订号 | 原文 Eq (8) |
+| $s_t$ | 应用里**已保存的选区** | 原文 Eq (8)；与 Eq (2) 的 $s_k$ 同名不同义 |
+| $\Delta^{\neg a}_{v_a:v_t}$ | 区间 $[v_a,v_t]$ 内**其他操作者**造成的改动 | 不含该 agent 自己的编辑 |
+| $\Phi_\kappa,c^{a}_{t,\mathrm{app}}$ | 应用上下文的有界摘要函数 / 第 $a$ 个 agent 的应用上下文 | 原文 Eq (8) |
 | $z_k=(W_k,P_k,R_k)$ | 保留的任务状态：工作对象与产物引用 / 进度、决策、证据 / 在途执行与等待条件 | — |
 | $c_k,\Phi$ | 第 $k$ 次决策的上下文 / 上下文组装函数 | — |
-| $L$ | 上下文 token 上限 | 原文未给数值；实验设置为 256K 上下文 |
+| $h_k$ | 第 $k$ 次决策时可用的历史 | 原文 Eq (9) 未另行定义，按上下文与 $h_t^{\mathrm{M}}$ 同指 |
+| $L$ | 上下文 token 上限 | 原文未给数值；实验所用模型的上下文窗口为 256K，$L$ 本身未单独给出 |
 | $m_T$ | Main 维护的语义记忆文档 | 目标、已完成、下一步、约束 |
 | $\rho_T(t),d_T(t)$ | 运行时的结构化目标状态投影 / 实验台账摘要 | 阶段切换时使用 |
 | $\Phi_{\mathrm{ctx}},\oplus$ | 上下文重建函数 / 拼接保留的近期历史 | — |
 | $h_{t,\mathrm{recent}}^{\mathrm{M}}$ | 保留的近期历史 | 显式 reset 时为空 |
 
+### 前置知识：读懂本节所需的背景
+
+- **agent harness 与名字里的「OS」**（本笔记补充（前置））：harness 是模型之外、负责把一次模型决策接到工具/环境与下一次决策的那层程序——提示与工具接口组装、循环控制、上下文裁剪、错误回传；普通 harness 通常只覆盖单次 episode 内的循环与工具。本篇正文自称 "cowork harness"/"runtime"，没有把自己定义成操作系统内核；标题里的 OS 是类比，落到实处的「OS 味」只有四样：持久程序状态（队列、租约、确认、Job）、文件与工作区作用域、语义记忆文档、唤醒与调度（原文 §3 按分层运行时、应用生态、状态管理三部分展开）。
+- **Task / Run / session / 进程**（本笔记补充（前置））：原文只给 Run 一句定义（"A Run records one concrete execution within the Task"，§3.3，p12），Task、session、进程没有正式定义；按 §3.3 与 Figure 4a 的用法，Task 是用户目标的生命周期，Run 是 Task 内一次具体执行（有自己的事件、检查点、结果），session 是某个 agent 在一个 Run 里的消息轨迹（`sessions/<agentId>/<runId>.jsonl`），Job 是主机上的长计算进程、独立于 session 存活。于是「恢复」有三个粒度：会话历史、Run 检查点、进程日志（§3.3.1）。
+- **上下文压缩（compaction）**（本笔记补充（前置））：把较早的消息前缀换成摘要、保留近期消息与有效系统指令，使组装结果满足 token 预算 $L$（原文 Eq (9)）。本篇有两种：Main 在阶段边界重建（Eq (10)），Subagent 在轨迹接近容量时压缩，并把摘要与消息游标跟检查点一起落盘（§3.3.3）。直觉：压缩买的是「还能继续」，不是「信息无损」。
+- **事件驱动的持久状态**（本笔记补充（前置））：把「谁拥有这次执行、消息送到没有」记成程序状态、用事件推进（原文 Eq (5)），而不是让模型记住。队列（queue）排待办，租约（lease）给执行一个有时限的拥有者，确认（ack）表示接收方已消费；三者合起来让重放不重复投递、重启能接上。
+- **乐观并发控制**（本笔记补充（前置））：不预先加锁，编辑声明「我基于第 $\hat v$ 版改」，提交时与当前已提交版本 $v$ 比对，不等就返回冲突、由人或 agent 对当前状态重做。原文 Eq (7) 就是这条准入规则；在平台管理的资源上，人和 agent 走同一条。
+- **三种记忆**（本笔记补充（前置））：语义记忆是 Main 维护的短文本（目标、已完成、下一步、约束，即 `memory.md`）；情节记录是事件与消息流（`task_events.jsonl`、`sessions/*.jsonl`；「情节记录」是本笔记的称呼，原文没有用 episodic memory 这个词）；产物是工作区文件与带修订号的应用资源。恢复时三者分工不同：前者给方向，中者给证据，后者给当前事实。原文没有把记忆文档与资源修订号做成同一个数据结构，二者的连接是「引用 + 修订号」和 Eq (8) 的他改增量。
+- **RSI 在这里指什么**（本笔记补充（前置））：本篇的 RSI 是 agent 驱动「评测 → 诊断能力缺口 → 改数据管线 → 生成/验证/过滤数据 → SFT → 再评测」的闭环（§4.3.1–4.3.2），**不是 harness 改自己**。被训练与评测的是 Qwen3.6-35B-A3B，GLM-5.3 只当控制器与数据老师；各轮之间原文没有报告对 harness 的改动。
+- **τ³-Bench Banking 与 AutomationBench**（本笔记补充（前置），原文只给评测切片）：τ³-Bench Banking 是 97 个银行知识任务，配 BM25 检索与覆盖 698 篇文档的稠密检索、只读 shell，每题最多 200 步、1,800 秒模拟与 2,400 秒外层限制，按 pass rate 计；AutomationBench 用 v1.0.6 加 PR #13 的 null-type 修正，按 all-pass rate 计（均见 A.1）。原文把它们归为「通过技能、工具与交互操作完成的任务」（§4.1.1），没有展开任务协议细节，本笔记不补。
+- **DSH 在本篇里的角色**（本笔记补充（前置））：DeepSeek Harness 只是 Table 1 的一列基线，与 OpenHands、Codex 一样跑同一个 GLM-5.3；原文没有描述它的内部结构。所以「主 agent + 子 agent + 上下文管理」的分层叙事属于另一条对照线，读本篇不需要它。
+
 ### 数据流
 
-一次任务从用户话到可验收产物，走这六步（本笔记按 §3.1–§3.3 归纳）：
+一次任务从用户话到可验收产物，走这六步（本笔记按 §2.1、§3.1–§3.3 归纳，括号内是原文公式号）：
 
-1. 用户只对 Main 说话；Main 用 $g$、自己的历史 $h^{\mathrm{M}}$、新反馈 $\mathcal{F}$ 决定下一步动作。
-2. 需要局部作业时，Main 写一份证据合同 $d_i$，Coordinator 组装 $c_{i,0}$ 并把作业派给 Subagent。
+1. 用户只对 Main 说话；Main 用 $g$、自己的历史 $h^{\mathrm{M}}$、新反馈 $\mathcal{F}$ 决定下一步动作（Eq 3）。
+2. 需要局部作业时，Main 写一份证据合同 $d_i$，Coordinator 组装 $c_{i,0}$ 并把作业派给 Subagent（Eq 4）。
 3. Subagent 在自己的上下文里干活，返回 $r_i=(y_i,P_i,\sigma_i)$；Coordinator 只把报告、证据引用与状态转交 Main，详细轨迹留在运行时。
-4. 任何写操作都过资源协议的 $\operatorname{Commit}$；基线与已提交版本不一致就返回冲突。
+4. 平台管理的资源上，任何写操作都过资源协议的 $\operatorname{Commit}$；基线与已提交版本不一致就返回冲突（Eq 7）。直接控制外部软件的 MCP 集成不在此列——应用保留自己的保存与并发语义（§3.2.3）。
 5. 长计算交给 Job，Main 在等待期继续别的决策；Job 的进程、日志与唤醒条件都是持久状态。
-6. 回合结束或上下文重置时，运行时 checkpoint 轨迹与摘要；下一阶段用 $m_T$、$\rho_T$、$d_T$ 重建任务上下文。
+6. 回合结束或上下文重置时，运行时 checkpoint 轨迹与摘要；下一阶段用 $m_T$、$\rho_T$、$d_T$ 重建任务上下文（Eq 10）。
+
+六步之外还有一条并行输入：人可以直接改同一份产物、外部进程也会改变环境（Eq (2) 的 $u_k$ 与 $\epsilon_k$）。这类变化不经过对话，而是出现在下一次观察或 Eq (8) 的「他人改动增量」里——这正是状态必须放在模型之外的原因。
 
 ![Figure 3：CoworkOS harness 与共享动作空间——Main 规划/派发/审阅/验收，Coordinator 维护调用注册表、调度、Inbox 与 Job，右侧为共享应用资源。图源：arXiv:2611.03178v1，CC BY-NC-SA 4.0](assets/fig3-harness-architecture.png)
+
+### 任务与环境的形式化（原文 Eq (1)、(2)）
+
+```math
+T=(g,\;E,\;A,\;V,\;B)
+```
+
+逐项读法：$g$ 是用户目标，$E$ 是环境（信息、可编辑产物、应用、人、运行中的进程），$A$ 是动作空间（工具与应用操作、委派、请求人工输入、交付），$V$ 是验收判据，$B$ 是资源预算。原文的目标是让交互轨迹 $\tau$ 在预算 $B$ 内以尽量高的概率满足 $V(\tau)=1$；验收可以是对交付物与必需答复做测试、外部评测或人判。
+
+```math
+s_{k+1}=F_E\left(s_k,\;a_k,\;u_k,\;\epsilon_k\right),\qquad o_{k+1}=O_E\left(s_{k+1},\;a_k\right)
+```
+
+逐项读法：$s_k$ 是第 $k$ 个决策边界的环境状态，$a_k$ 是 agent 动作，$u_k$ 是人的指令或**直接编辑**，$\epsilon_k$ 是外部来源与在跑进程带来的变化；$F_E$ 推进环境，$O_E$ 给出 agent 看到的观察。这条式子把「人会直接改同一份产物」写成状态转移的一部分，而不是一条聊天消息——后面所有版本号、增量与台账机制，都是在给 $u_k$ 和 $\epsilon_k$ 留可追踪的痕迹。
 
 ### Main 的动作抽样
 
@@ -147,7 +187,7 @@ a_t^{\mathrm{M}} \sim \pi_{\mathrm{M}}\left(\cdot \mid g,\; h_t^{\mathrm{M}},\; 
 c_{i,0}=\Phi_{\mathrm{S}}\left(d_i,\; b(h_{t_i}^{\mathrm{M}}),\; \Gamma_i,\; \mathcal{S}_i\right)
 ```
 
-逐项读法：$d_i$ 是作业定义，$b(h^{\mathrm{M}})$ 是从 Main 历史里截出的**有界**近期背景，$\Gamma_i$ 是工具与资源授权，$\mathcal{S}_i$ 是精简 skill 目录（正文按需再取）。返回的贡献是 $r_i=(y_i,P_i,\sigma_i)$：报告、输出与支撑记录的引用、执行状态。这四样合起来就是一份「证据合同」——Main 只承诺验收什么，不承诺关心过程。
+逐项读法：$d_i$ 是作业定义，$b(h^{\mathrm{M}})$ 是从 Main 历史里截出的**有界**近期背景，$\Gamma_i$ 是工具与资源授权，$\mathcal{S}_i$ 是精简 skill 目录（正文按需再取）。返回的贡献是 $r_i=(y_i,P_i,\sigma_i)$：报告、输出与支撑记录的引用、执行状态。派发时写清目标、约束、能力与证据形式，返回时只交这三样——一来一回构成「证据合同」：Main 承诺验收什么，不承诺关心过程。
 
 ### Coordinator 的状态转移
 
@@ -157,11 +197,19 @@ c_{i,0}=\Phi_{\mathrm{S}}\left(d_i,\; b(h_{t_i}^{\mathrm{M}}),\; \Gamma_i,\; \ma
 
 逐项读法：协调器状态 $\xi$ 只由事件驱动——委派请求、执行更新、消息、终态结果。它不随模型上下文变化，所以跨多次模型决策、上下文重置甚至 Main 重启都能接上；队列、租约、确认保证「谁拥有这次执行、消息送到没有」不依赖模型的内存记忆。
 
-三条通信方向各有边界：Main → Subagent 走派发与运行中的追加约束；Subagent → Subagent 只有同一 Task/Run 内的**最小对等通道**（一段短文本或文件引用，经 Coordinator 持久化到收件人 Inbox，收件人在之后的决策边界才看到），不形成第二套控制层级；Subagent → Main 只回报告、状态与引用，异步时先回 ack 与 call ID，终态之后进 Main 的 Inbox。异步 Subagent 也可以反向要一个决定，但必须带有界等待与声明式兜底假设，避免把运行时无限期挂住。
+### 通信图与三条通信路径
+
+```math
+G_t=\left(V_t,\;E_t^{\mathrm{hier}}\cup E_t^{\mathrm{peer}}\right)
+```
+
+逐项读法：$V_t$ 是 Task 内的 Main 与参与 Subagent；$E_t^{\mathrm{hier}}$ 含所有涉及 Main 的交互，$E_t^{\mathrm{peer}}$ 只含 Subagent 之间的直接交换。$\cup$ 是边集的并，不是两层权限——peer 通道不构成第二套控制层级，Task 范围、继续委派与最终验收仍归 Main。
+
+原文对三条方向分别规定（§3.1.2）：Main → Subagent 走派发与运行中的追加约束；Subagent → Subagent 只有同一 Task/Run 内的**最小对等通道**（一段短文本或文件引用，经 Coordinator 持久化到收件人 Inbox，收件人在之后的决策边界才看到），且发给已终止目标的会被拒绝或标记为未投递；Subagent → Main 只回报告、状态与引用，异步时先回 ack 与 call ID，终态之后进 Main 的 Inbox 并可触发一次新的 Main turn。异步 Subagent 也可以反向要一个决定，但必须带有界等待与声明式兜底假设，避免把运行时无限期挂住。
 
 ### 资源的提交规则
 
-资源建模成 $r=(\iota,\kappa,x,v)$；所有编辑（人和 agent 一样）走同一条准入规则：
+资源建模成 $r=(\iota,\kappa,x,v)$；对平台管理的资源，所有编辑（人和 agent 一样）走同一条准入规则：
 
 ```math
 \operatorname{Commit}(r,u,\hat{v},\alpha)=
@@ -172,6 +220,14 @@ c_{i,0}=\Phi_{\mathrm{S}}\left(d_i,\; b(h_{t_i}^{\mathrm{M}}),\; \Gamma_i,\; \ma
 ```
 
 逐项读法：$u$ 是这次操作，$\hat v$ 是它声明的基线版本，$\alpha$ 是操作者，$T_\kappa$ 按该领域适配器的语义应用改动。**基线过期就返回冲突，而不是静默覆盖**；被拒的提案保留下来，可以对着当前状态重新考虑。这条规则把「人机混编」变成一条可审计的接受序列；配套的是「候选与共享产物分离」（Subagent 在私有区做候选，Main 决定是否入库，入库时再重校验）与「应用绑定」（换绑定时停用上一个应用的工具）。集成有两条路：**原生应用**（文档、演示、参数化 CAD、Blender，资源归平台管，人可直接编辑）与 **MCP 集成**（外部原生窗口或内嵌视图，应用自己拥有文档与并发语义）；外部应用不暴露资源操作时，平台不声称提供修订与历史保证。浏览器/桌面操作是正交的交互模式，人可以随时接管窗口。
+
+### 应用内上下文：别人改了什么（原文 Eq (8)）
+
+```math
+c^{a}_{t,\mathrm{app}}=\Phi_{\kappa}\left(r_t,\;s_t,\;\Delta^{\neg a}_{v_a:v_t}\right)
+```
+
+逐项读法：$r_t$ 是时刻 $t$ 的资源，$s_t$ 是应用里已保存的选区，$v_t$ 是当前修订号，$v_a$ 是该 agent 上次已确认的修订号，$\Delta^{\neg a}_{v_a:v_t}$ 是这段区间内**其他操作者**（人或其他 agent）造成的改动，$\Phi_\kappa$ 把它压成有界摘要。摘要**不含该 agent 自己的编辑**，因为那些已经在它的交互历史里；需要细节时 agent 再用领域工具读当前资源。这条式子回答了「人趁 agent 暂停时改了文件，agent 怎么知道」：不是每次重读整个应用，而是读「自上次确认以来别人改了什么」。
 
 ### 每次决策的上下文（含原文 Eq (9) 的 token 约束）
 
@@ -193,10 +249,14 @@ c_{t,\mathrm{task}}^{\mathrm{M}}=\Phi_{\mathrm{ctx}}\left(m_T,\; \rho_T(t),\; d_
 
 - **后台 Job**：长计算有持久身份、进程记录与日志，能跨对话轮次、上下文重置、Main 重启继续跑；Main 靠进程存活、已用时间、日志活跃度、最近输出判断该等还是该介入。失败态是**进程消失但没有记录退出码**，结果就不确定，只能留着日志去查。
 - **确定性监控源**：外部状态用脚本按基线采样比对，**没变化就不调用模型**；采样节奏与 Main 的目标复盘节奏解耦——这是「长时间在线但少烧 token」的关键。
-- **拒绝空等**：Main 停摆前必须记录进度、等待条件、下一步；持续目标必须有活跃观察源或明确的复盘时间，**两者都没有的等待会被运行时直接拒绝**。
-- **检查点与重放**：监控源把游标与已发出的事件一起提交，事件保留到持久 Inbox 接收为止；稳定 ID 抑制重放时的重复投递；反馈在**进入 Main 已保存的上下文之后**才被 ack。
+- **拒绝空等**：Main 停摆前必须记录进度、等待条件、下一步；持续目标必须有活跃观察源或明确的复盘时间，**两者都没有的等待会被运行时直接拒绝**。会话内的目标保留当前 Task，独立的后台目标有自己的 Task 与 Main；观察源由本地服务运行，源与目标状态都会持久化以便重启后继续。
+- **检查点与重放**：监控源把游标与已发出的事件一起提交，事件保留到持久 Inbox 接收为止；稳定 ID 抑制重放时的重复投递；反馈在**进入 Main 已保存的上下文之后**才被 ack。回合结束时 checkpoint 消息轨迹、压缩摘要与「摘要/保留消息」的分界位置；未完成的 Run 可从该状态续跑，Main 的会话历史与上下文快照支撑任务级恢复。Main 缺席时由 supervisor 在有可执行工作时重新唤起，并尊重显式暂停与等人输入；恢复后的 agent 先查进程/产物/应用当前状态，再决定要不要重做某步——因为暂停期间外部工作可能已经推进。
+- **完成判定**：运行时检查活跃 Job 与委派、未投递反馈、未答请求、已记录的唤醒条件，再加上「助手回复已结束」；Main 再用目标判断结果是否可接受。所以「回复写完了」不等于任务完成，可能还挂着待处理的工作。
+- **Subagent 轨迹压缩**：当估计上下文接近模型容量时，压缩较老的前缀、保留近期交互与有效系统指令；采用压缩态之前先把摘要与消息游标一起持久化，使其与执行检查点一致恢复；**摘要失败就保留上一版历史**。
 - **工作区作用域**：agent 工作区跨 Run 持久，每个 Run 保留自己的事件、检查点与结果；默认只写自己的工作区，除非显式授权；Subagent 把可复用产出放进交付区，由 Main 审阅后发布到 Task 的产物区。
 - **实验台账**：按 Task 记录实验目标、被委派的 Run、候选变体、产物与指标，并**区分「从指标文件读到的测量值」与「只在叙述报告里出现的值」**——一个很小的防幻觉设计。
+
+注意这一节给的是**机制清单，不是效果数据**：原文没有报告 Job 唤醒成功率、断点恢复时延、误唤醒率或上下文重建的 token 节省（全文也没有成本/时延测量），所以这些机制只能按设计读。
 
 ### 与已有方法的结构差异
 
@@ -204,6 +264,18 @@ c_{t,\mathrm{task}}^{\mathrm{M}}=\Phi_{\mathrm{ctx}}\left(m_T,\; \rho_T(t),\; d_
 - **vs 多 agent 协作**：Subagent 之间只有最小的对等通道（短文本或文件引用，由 Coordinator 持久化到收件人 Inbox），不形成第二套控制层级。
 - **vs 带记忆的助手**：记忆是文本，只能影响下一次怎么想；这里的台账与工作区能支撑「这轮改了什么、上轮为什么掉分」这类可核对的追问。
 - **vs 轨迹编排（Agent Workflow）**：决策仍由模型做，运行时只保证交换持久、可观察、可恢复，不替模型规划。
+
+一个口径要说明：原文把这三层写成**设计选择**（§3.1.1 给的三条理由：完整任务上下文留在 Main、重上下文的独立作业可隔离、职责集中便于学习控制），没有报告组件消融；Table 1 比的是四个完整 harness，所以「分层带来增益」不是本篇测出来的结论——同一个 GLM-5.3 下，CoworkOS 在 τ³-Bench Banking 与 AutomationBench 上还低于 DSH（49.48 vs 55.67、51.83 vs 53.50）。
+
+### 延伸阅读
+
+以下条目用于定位，**都不是理解本节的前提**：
+
+- **00189 HarnessDev / 00218 HarnessPro / 00212 RRSI / 00220 Harness²**：这几篇改的是 harness 本身；本篇 §4.3 改的是被训练模型的权重与数据配方，harness 在轮次之间没有报告改动。需要分清的是「谁在进化」，不必先读。
+- **00221 Super-agent 设计探索（DeepSeek Harness 团队）**：DSH 分层叙事的另一条线；本篇只把 DSH 当 Table 1 的一列基线，未描述其内部结构。
+- **00206 Recursive Experiential-Working Memory Evolution**：记忆与上下文重建的对照；本篇的差异是记忆文档之外还有带修订号的资源协议（Eq 7）与他改增量（Eq 8），记忆本身仍是文本。
+- **00185 LongHorizon-Harness**：长周期真实任务的第二条 harness 对照线。
+- **`docs/rsi-methods.md`**：把本篇 §4.3 放进 RSI 方法谱系的汇总；本篇属于「用 agent 做模型后训练」，不属于「harness 自演化」。
 
 ---
 
@@ -263,7 +335,7 @@ c_{t,\mathrm{task}}^{\mathrm{M}}=\Phi_{\mathrm{ctx}}\left(m_T,\; \rho_T(t),\; d_
 
 - **00189 HarnessDev / 00218 HarnessPro / 00212 RRSI / 00220 Harness²**：据各自标题与主题，这几篇改的是 **harness 本身**；CoworkOS 的 RSI 章节改的是**被训练的模型**，harness 是固定的执行者。读的时候要分清「谁在进化」。
 - **00185 LongHorizon-Harness（Alibaba，尚无笔记）**：主题最接近（长周期真实任务），可作为「长任务 harness」的第二条对照线。
-- **00206 Recursive Experiential-Working Memory Evolution for Long-Horizon Agent Harnesses（NUS，尚无笔记）**：与 CoworkOS 的记忆/上下文重建直接可比；CoworkOS 的差异是把记忆与**产物版本**绑在一起。
-- **00221 Super-agent 设计探索（DeepSeek Harness 团队）**：与本文基线 DSH 同名，两边的「主 agent + 子 agent + 上下文管理」叙事可以互证（未核对产品版本对应）；CoworkOS 的 τ³、AutomationBench 分数明显低于 DSH，说明分层并不自动等于更强。
+- **00206 Recursive Experiential-Working Memory Evolution for Long-Horizon Agent Harnesses（NUS，尚无笔记）**：与 CoworkOS 的记忆/上下文重建直接可比。CoworkOS 这里要读准：记忆本身仍是文本（`memory.md`，§3.3.3），与产物相连的是「资源引用 + 修订号」（Eq 7）和「自上次确认以来的他人改动」（Eq 8），不是把记忆条目本身版本化。
+- **00221 Super-agent 设计探索（DeepSeek Harness 团队）**：与本文基线 DSH 同名，两边的「主 agent + 子 agent + 上下文管理」叙事可以互证（未核对产品版本对应）；CoworkOS 的 τ³ 与 AutomationBench 都低于 DSH（49.48 vs 55.67、51.83 vs 53.50），说明这套分层并不自动等于更强。
 
 <!-- 复核档案见同目录 audit.md（不随站点发布） -->

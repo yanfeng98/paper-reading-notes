@@ -276,3 +276,75 @@ Table 1 只回答了「HC 的三个映射哪个重要」，答案是 $H_{\mathrm
 - 原「局限与待确认」完整版；
 - 原「与本仓库其他条目的关系」完整版；
 - 原「一句话取舍」与「一页速查」表。
+
+## 2026-11-28 方法自足与公式复核
+
+**核对对象**：`notes/papers/2512.24880-v2-mhc/note.md` 的「方法」节（含符号表与新增前置知识）。PDF 为 arXiv v2，19 页，sha256 `d849f4709ed29bfb2751f51e24dc836403f31271d1764dddfba0768d326a75d9`（与「来源与版本」记录的归档一致，未换文件）。
+
+**核对方式与页码**：用 pymupdf 取矢量文本，逐条对照 Eq (1)–(9)（p3–p9）、Eq (10)–(19)（p10）、Eq (20)（p11）、Table 2（p8）、Table 3（p11）、Table 5（p19）。公式的变量、上下标、系数、括号顺序、求和范围按 PDF 文本逐字符比对；维度以正文叙述与 Eq (7)(10)(13) 互证。未重新渲染图片，图 7/图 8 读数沿用既有审计。
+
+**逐条核对结果**
+
+| 公式 | 页码 | 笔记写法 | 结论 |
+| --- | --- | --- | --- |
+| Eq (1)(2) | p3 | $\mathbf{x}_{l+1}=\mathbf{x}_l+\mathcal{F}(\mathbf{x}_l,\mathcal{W}_l)$；展开到 $L$ | 一致 |
+| Eq (3) | p3 | $\mathcal{H}^{\mathrm{res}}\mathbf{x}_l+\mathcal{H}^{\mathrm{post}\top}\mathcal{F}(\mathcal{H}^{\mathrm{pre}}\mathbf{x}_l,\mathcal{W}_l)$ | 一致（post 的转置保留） |
+| Eq (4) | p3 | $\prod_{i=1}^{L-l}\mathcal{H}^{\mathrm{res}}_{L-i}$ 与 $\prod_{j=1}^{L-1-i}\mathcal{H}^{\mathrm{res}}_{L-j}$ | 一致（新增到前置知识 2） |
+| Eq (5) | p5–6 | $\alpha\cdot\tanh(\theta\tilde{\mathbf{x}}^\top)+\mathbf{b}$；$\theta^{\mathrm{pre}},\theta^{\mathrm{post}}\in\mathbb{R}^{1\times C}$、$\theta^{\mathrm{res}}\in\mathbb{R}^{n\times C}$ | 一致（新增到前置知识 2） |
+| Eq (6) | p8 | 行和、列和、非负三条件 | 一致 |
+| Eq (7) | p9 | $\alpha\cdot(\tilde{\mathbf{x}}'\varphi)+\mathbf{b}$；$\varphi^{\mathrm{pre}},\varphi^{\mathrm{post}}\in\mathbb{R}^{nC\times n}$、$\varphi^{\mathrm{res}}\in\mathbb{R}^{nC\times n^2}$ | 一致；括号位置正确 |
+| Eq (8) | p9 | $\sigma$ / $2\sigma$ / Sinkhorn-Knopp | 一致；值域 (0,1)、(0,2) |
+| Eq (9) | p9 | $\mathbf{M}^{(0)}=\exp(\tilde{\mathcal{H}}^{\mathrm{res}})$；$\mathbf{M}^{(t)}=\mathcal{T}_r(\mathcal{T}_c(\mathbf{M}^{(t-1)}))$ | 一致；顺序为先列后行 |
+| Eq (10)–(16) | p10 | $\varphi_l\in\mathbb{R}^{nC\times(n^2+2n)}$、$b_l\in\mathbb{R}^{1\times(n^2+2n)}$、$r=\lVert\tilde{\mathbf{x}}_l\rVert_2/\sqrt{nC}$、$r^{-1}$ 缩放后加 bias | 一致（新增一句实现说明） |
+| Eq (20) | p11 | $\arg\min[nC\lceil L/L_r\rceil+(n+2)C L_r]\approx\sqrt{nL/(n+2)}$ | 一致；补了求导步骤 |
+
+**修正项**
+
+1. **$n=1$ 的「严格退化」说过头**。原文 p8 只说双随机条件退化为标量 1、恢复 identity mapping；但 Eq (8) 对 $\mathcal{H}^{\mathrm{pre}}$、$\mathcal{H}^{\mathrm{post}}$ 只做 $\sigma$ 与 $2\sigma$，$n=1$ 时它们仍是 $(0,1)$、$(0,2)$ 内的可学习标量，block 为 $\mathbf{x}_{l+1}=\mathbf{x}_l+h^{\mathrm{post}}\mathcal{F}(h^{\mathrm{pre}}\mathbf{x}_l)$，只有两个标量取 1 才逐字等于 Eq (1)。已把「核心结论」「核心想法」「方法→与已有方法的结构差异」三处的「严格退回标准残差」改为「$\mathcal{H}^{\mathrm{res}}$ 严格退化为 $[1]$，残差路径是 identity；整块是带标量门控的残差」。
+2. **bias 维度**：旧符号表写「原文未给维度」；实际原文 §3 p6 给出 $b^{\mathrm{pre}},b^{\mathrm{post}}\in\mathbb{R}^{1\times n}$、$b^{\mathrm{res}}\in\mathbb{R}^{n\times n}$，Eq (13) 又给出合并后的 $b_l\in\mathbb{R}^{1\times(n^2+2n)}$。已改为引用这两处。
+3. **Sinkhorn 的行/列不对称表述**：旧文「单层增益因此略微偏离 1」把前向与反向混在一起。按 Eq (9) 从内向外是 $\mathcal{T}_c$ 后 $\mathcal{T}_r$，故行和按构造为 1（前向增益≈1），列和才是近似（反向增益偏离），与图 7(a)、原文 p6 的度量一致。已改写并注明浮点舍入。
+4. **$\tilde{\mathbf{x}}$ 记号冲突**：原文 Eq (5) 的 $\tilde{\mathbf{x}}_l$ 是 $n\times C$（RMSNorm 只作用最后一维），Eq (7) 的同名记号是 $1\times nC$。旧表只写后者，已补注，并在 Eq (7) 读法里说明 RMSNorm 作用域随之改变。
+5. **符号表缺项**：补 $t$（Sinkhorn 下标）、$\theta_l^{\bullet}$（HC 前作投影）、$l_0$（重算块首层），并把 $\tilde{\mathcal{H}}$ 的输出维度写实（pre/post $1\times n$、res $1\times n^2$）。
+
+**新增的前置知识（第 134–149 行，16 行）**：① 标准残差作为「单状态 RNN」的深度瓶颈（Eq (1)(2) + 梯度连乘）；② HC 的 Eq (3)(4)(5)、三映射维度、$(n+2)C$ 参数与「无投影」区别；③ 双随机矩阵、Birkhoff 多面体、Birkhoff–von Neumann 定理与谱范数/乘法封闭；④ Sinkhorn–Knopp 的交替归一化、$\exp$ 初始化的双重作用（保正 + Gibbs 势/KL 投影）、20 步为近似；⑤ 选择性重算与 pipeline stage 的约束，并给出 $L_r^*$ 的求导。另在方法节末尾新增「延伸阅读」三条（HC 原论文、V4、V4.1-Flash），均为可选，不构成理解前提。
+
+**属补充背景、非原文内容**：前置知识 3 的 Birkhoff–von Neumann 定理陈述与谱范数证明思路；前置知识 4 的「熵正则最优传输 / KL 投影」解释（原文 p4 只有 "entropically project" 一词）；第 1 条的「单状态 RNN / 深度瓶颈」概括；$n=4,L=30$ 代入得 $\sqrt{20}\approx4.5$ 的算术；$\exp$ 在 $\tilde{\mathcal{H}}$ 较大时可能溢出、实际 kernel 或在 log 域实现（原文只写 "exponent operator"，未交代实现域）；$n=1$ 时整块为「门控残差」的读法（由 Eq (8) 直接推出，但原文没有这句话）。
+
+**仍无法确认的点**：① Sinkhorn kernel 是否在 log 域做、20 步的实际误差界，原文均未给；② $6.7\%$ 的对比基准与拆分仍未说明；③ $H_{\mathrm{post}}$ 上限取 2 的理由原文未解释；④ 原文没有给 $n=1$ 时的实测结果，degeneration 只是形式论断。
+
+## 2026-11-28 独立复核（第二轮，公式与前置知识）
+
+**范围**：方法节符号表、前置知识 1–5、Eq (6)(7)(8)(9)(20) 与原文 Eq (1)–(5) 的引用，及「主要结果/边界」的越界改动。对 p3–p11、p19 文本层复核。
+
+**确认无误**：
+
+- 前置 2 的 HC 单层/展开式与原文 Eq (3)(4) 一致，$\theta\in\mathbb{R}^{1\times C}$、$\theta^{res}\in\mathbb{R}^{n\times C}$、bias 维度与原文 §3 p5–6 一致；
+- Eq (6) 的行和/列和/非负三条件、Eq (7) 的 $\alpha\cdot(\tilde{\mathbf{x}}'\varphi)+\mathbf{b}$（含 $\mathrm{mat}$ 与维度）、Eq (8) 的 $\sigma/2\sigma$ 与 Sinkhorn、Eq (9) 的 $\mathbf{M}^{(0)}=\exp(\tilde{\mathcal{H}}^{res})$、$\mathbf{M}^{(t)}=\mathcal{T}_r(\mathcal{T}_c(\mathbf{M}^{(t-1)}))$ 与原文 p8–p9 逐项一致；迭代顺序「先列后行」的读法正确；
+- Eq (20) 的 $\arg\min[nC\lceil L/L_r\rceil+(n+2)C L_r]\approx\sqrt{nL/(n+2)}$、求导步骤与 $n=4,L=30\to\sqrt{20}\approx4.5$ 的算术一致；Table 3 的瞬态激活 $(n+2)C$ 与原文 p11 一致；
+- 27B 的 $C=2560$、$L=30$（Table 5 p19）一致。
+
+**修正**：本轮未发现需要改写的公式或数值。前置 3–5 的 Birkhoff–von Neumann / Sinkhorn / 重算推导均标为「本笔记补充（前置）」，与原文的归属划分正确。
+
+**仍无法确认**：Sinkhorn kernel 是否在 log 域、20 步误差界；6.7% 的对比基准；$H^{post}$ 上限取 2 的理由（均同前轮）。
+
+## 2026-11-29 第三轮独立审计
+
+**基准**：arXiv:2512.24880v2（19 页），PDF sha256 `d849f4709ed29bfb2751f51e24dc836403f31271d1764dddfba0768d326a75d9`。重新打开 PDF，不复用前两轮结论。
+
+**范围**：Eq (1)–(9)、Eq (20)、符号表、前置知识 1–5、Table 1 / 2 / 3 / 4 / 5 的关键行、Figure 7 / 8。
+
+**逐项核对**：
+
+- Eq (1)–(4) p3：标准残差、HC 更新式、HC 的递归展开。
+- Eq (5) p5：$\mathcal{H}^{pre/post/res}=\alpha\cdot\tanh(\theta\tilde{\mathbf{x}}^\top)+\mathbf{b}$；$\theta^{pre/post}\in\mathbb{R}^{1\times C}$、$\theta^{res}\in\mathbb{R}^{n\times C}$。
+- Eq (6) p8：$\mathcal{H}^{res}\mathbf{1}_n=\mathbf{1}_n$、$\mathbf{1}_n^\top\mathcal{H}^{res}=\mathbf{1}_n^\top$、$\mathcal{H}^{res}\ge0$。
+- Eq (7)(8) p9：$\tilde{\mathbf{x}}_l=\mathrm{vec}(\mathbf{x}_l)$、$\tilde{\mathbf{x}}'_l=\mathrm{RMSNorm}(\tilde{\mathbf{x}}_l)$、三个 $\alpha\cdot(\tilde{\mathbf{x}}'\varphi)+\mathbf{b}$、$\sigma$ / $2\sigma$ / Sinkhorn-Knopp。
+- Eq (9) p9：$\mathbf{M}^{(0)}=\exp(\tilde{\mathcal{H}}^{res})$、$\mathbf{M}^{(t)}=\mathcal{T}_r(\mathcal{T}_c(\mathbf{M}^{(t-1)}))$；$t_{\max}=20$。
+- Eq (20) p11：$\arg\min[nC\lceil L/L_r\rceil+(n+2)CL_r]\approx\sqrt{nL/(n+2)}$。
+- Table 1：−0.022 / −0.025 / −0.027；Table 2 的 I/O $(5n+1)C+n^2+2n$ / $(3n+1)C+n^2+2n$；Table 3 的 $x_{l_0}$、$x_l$、$H^{pre}x_l$、RMSNorm；Table 4 的 8 个基准；Table 5 的 27B 配置（27.0B / 4.14B / 30 层 / 72 routed / 6 active / 2 shared / 262B token / 50k step）。
+- Figure 7(b) 与 p14 正文：复合反向增益最大约 1.6、HC 最大近 3000；Figure 8 的行 / 列和注释未当作矩阵元素。
+- §4.3 / §5.2：$n=4$ 时 6.7% 额外训练时间。
+
+**修正**：未发现。前置 3–5 的 Birkhoff–von Neumann / Sinkhorn / 重算推导均标为「本笔记补充（前置）」，与前作 / 本篇贡献的归属划分正确。
+
+**仍无法确认**：Sinkhorn kernel 是否在 log 域、20 步误差界；6.7% 的对比基准；$\mathcal{H}^{post}$ 上限取 2 的理由（均同前轮）。

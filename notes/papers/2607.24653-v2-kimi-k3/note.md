@@ -17,10 +17,10 @@
 
 ## 核心结论
 
-一句话：**K3 把开源模型的规模上限从 1T 级推到 2.78T 总参数 / 104.2B 激活，并沿序列（KDA + Gated MLA 混合注意力）、深度（Attention Residuals）、宽度（896 专家的 Stable LatentMoE）三个方向改造信息流，配合数据与训练配方换到约 2.5× 的 scaling 效率，再配上百万 token 的 agentic RL 与为 3T 级 + 1M 上下文重做的基础设施。**
+一句话：**K3 把开源模型的规模上限从 1T 级推到 2.78T 总参数 / 104.2B 激活，并沿序列（KDA + Gated MLA 混合注意力，KDA 来自 Kimi Linear）、深度（沿用前作 Attention Residuals [58]）、宽度（896 专家的 Stable LatentMoE，在 LatentMoE [32] 上加稳定化补丁）三个方向改造信息流，配合数据与训练配方换到约 2.5× 的 scaling 效率，再配上百万 token 的 agentic RL 与为 3T 级 + 1M 上下文重做的基础设施。**
 
 - **规模与效率**（§1–§3，Table 1）：2.78T 总参、104.2B 激活、896 路由专家（每 token 激活 16 个，稀疏度 56）、93 层、96 头、160K 词表、原生视觉（401M 的 MoonViT-V2）、上下文 1M。作者用重拟合的 scaling law 声称整体效率约 2.5×；Figure 7 给了拟合曲线与沿线数据点，但纵轴无刻度值、未给拟合参数，也没有分项消融。
-- **架构**（§2）：每 4 层一组 = 3 层 KDA（Kimi Delta Attention，线性注意力）+ 1 层 Gated MLA（全局注意力），末尾再补一层 MLA，共 69 KDA + 24 MLA；MLA 全部用 NoPE，位置与近因信息由 KDA 的衰减门提供，因此扩到 1M 不需要改 RoPE base 或上 YaRN；深度用 AttnRes，宽度用 LatentMoE。
+- **架构**（§2）：每 4 层一组 = 3 层 KDA（Kimi Delta Attention，线性注意力）+ 1 层 Gated MLA（全局注意力），末尾再补一层 MLA，共 69 KDA + 24 MLA；MLA 全部用 NoPE，位置与近因信息由 KDA 的衰减门提供，因此扩到 1M 不需要改 RoPE base 或上 YaRN；深度用前作 AttnRes [58]，宽度用 LatentMoE [32] 的 K3 变体 Stable LatentMoE。
 - **训练**（§3–§4）：预训练 8K→64K，cooldown 阶段 256K→1M；余弦退火在各自独立调参后优于 WSD；后训练是 SFT → 3 领域 × 3 推理档（low/high/max）= 9 个专家 RL → 多教师 on-policy 蒸馏（MOPD）合并，从 SFT 起就做 QAT（专家权重 MXFP4 / 激活 MXFP8）。
 - **基础设施**（§5）：FlashKDA 核、设备内 CP、KCP（固定大小 all-gather + 前缀扫描）、MoonEP（每 rank 至多 E/R 个冗余专家即可完美负载均衡，形状静态化消掉逐层 host 同步）、统一分页池 + 512 token 前缀缓存、microVM 沙箱。
 - **结果与定位**（§6，Table 2）：在论文自建的 30+ 基准套件里总体落后 Claude Fable 5 与 GPT-5.6 Sol，领先 Claude Opus 4.8 / GPT-5.5 / GLM-5.2 的多数条目（有反例）。最强的是长程 coding/agent（SWE-Marathon 42.0、ProgramBench 77.8 全表第一、MCPMark-Verified 94.5），弱在研究级推理（HLE-Full 43.5/56.0、CritPt 23.4）、知识工作 Elo 与部分 computer-use；BrowseComp 91.2 对应 2.03 美元/任务。
@@ -102,136 +102,197 @@ KDA 的状态是「每请求一份、大小固定」，MLA 的 KV 是「逐 toke
 
 | 符号 | 含义 | 维度 / 取值 |
 | --- | --- | --- |
-| $L$, $l$ | 层数 / 层下标 | $L=93$ |
-| $d$ | hidden 维度 | 7,168 |
+| $L,l,d$ | 层数 / 层下标 / hidden 维度 | $L=93$；$d=7168$ |
+| $d_k,d_v$；$q_t,k_t,v_t$ | KDA 单头 key / value 维度；query / key / value | $q_t,k_t\in\mathbb{R}^{d_k}$，$v_t\in\mathbb{R}^{d_v}$；维度未给数值 |
 | $\ell$ | LatentMoE 潜空间宽度 | 3,584（0.5 倍 hidden） |
-| $h_l$ | 第 $l$ 层的残差流表示 | 原文未显式给维度；按上下文为 $\mathbb{R}^{d}$ |
-| $S_t$ | KDA 的循环状态 | 原文未定义维度；按上下文理解为 $d_k\times d_v$ |
-| $q_t,k_t,v_t$ | KDA 的 query / key / value | key 与 value 的维度分别记为 $d_k,d_v$；query 维度原文未定义 |
-| $\alpha_t$ | KDA 逐通道遗忘系数 | $\in(e^{-5},1)^{d_k}$ |
-| $\beta_t$ | KDA 写入强度 | 原文未定义维度；按上下文理解为标量 |
+| $d_c,d_R,c_t,W_c$ | MLA 的 KV 潜维度 / 解耦 RoPE key 维度 / 潜向量 / 压缩投影 | $c_t=W_cx_t$；$W_c$ 形状原文未给；K3 全 NoPE，不存 $d_R$ |
+| $n_h,d_h$；$W_o,W_{KR},W_{UK},W_{UV}$ | 头数 / 单头维度；输出投影与 MLA 的 RoPE key、K/V 上投影 | 数值与形状原文未给 |
+| $h_l$ | 第 $l$ 层残差流表示 | 原文未显式给；按上下文为 $\mathbb{R}^{d}$ |
+| $x_t,\tilde o_t,y_t$ | KDA 的输入 hidden / 未门控输出 / 门控输出 | $x_t\in\mathbb{R}^{d}$；$\tilde o_t\in\mathbb{R}^{d_v}$；$y_t\in\mathbb{R}^{d}$ |
+| $S_t$ | KDA 第 $t$ 步循环状态 | $\mathbb{R}^{d_k\times d_v}$ |
+| $\alpha_t$ | KDA 逐通道保留（遗忘的补）系数 | 一般 $\in(0,1)^{d_k}$；K3 后 $\in(e^{-5},1)^{d_k}$ |
+| $\beta_t$ | KDA 写入强度 | 每头标量，$\in(0,1)$ |
 | $g_t^h$ | 第 $h$ 头逐通道 log-decay | $\in(g_{\min},0)^{d_k}$ |
-| $g_{\min}$ | log-decay 下界常数 | $-5$ |
-| $A^h$ | 每头可学的 log-scale | 原文未给形状；按上下文为标量 |
-| $z_t^h$ | 低秩投影得到的逐通道 decay logit | 原文未定义维度；按上下文为 $d_k$ |
-| $w_l$ | 第 $l$ 层 AttnRes 的可学伪查询 | 原文未定义维度；按上下文为 $d$ |
-| $\phi(\cdot)$ | AttnRes 的打分函数 | $\exp\!\left(q^{\top}\operatorname{RMSNorm}(k)\right)$ |
-| $k_i,v_i$ | AttnRes 第 $i$ 个来源的 key / value | 来源 0 是 token embedding，其余是层或块表示 |
-| $N$ | Block AttnRes 的块数 | 8（每块 12 层，末块不满） |
-| $N_s$ | 共享专家数 | 2 |
-| $\mathcal{T}_k(x)$ | token $x$ 选中的路由专家集合 | $\lvert\mathcal{T}_k(x)\rvert=16$ |
+| $g_{\min}$, $A^h$ | log-decay 下界 / 每头可学 log-scale | $-5$；$A^h$ 形状原文未给，按上下文为标量，初始 0 |
+| $z_t^h$ | 低秩投影得到的逐通道 decay logit | $\mathbb{R}^{d_k}$ |
+| $W_q^h,W_k^h,W_v^h,W_\beta^h,W_\alpha^\downarrow,W_\alpha^\uparrow,b_\alpha^h$ | Eq 2 的 q/k/v/β 投影、decay 低秩投影与偏置 | 形状原文未给；$z_t^h=W_\alpha^\uparrow W_\alpha^\downarrow x_t+b_\alpha^h$ |
+| $C,\gamma^{i\to j}_{[t]},\Gamma^{1\to C}_{[t]},\Gamma^{i\to C}_{[t]}$ | 块长 / 块内累计衰减 / 从块首到位置 $r$ 的累计衰减按行堆叠 / 从位置 $i$ 到块末的累计衰减按行堆叠 | $C$ 未给数值；$\gamma^{i\to j}_{[t]}=\prod_{r=i}^{j}\alpha^{r}_{[t]}$；两个 $\Gamma$ 均为 $\mathbb{R}^{C\times d_k}$ |
+| $S_{[t]},Q_{[t]},K_{[t]},O_{[t]},A_{[t]}$ | 第 $t$ 块的进入状态 / 堆叠 query / 堆叠 key / 堆叠输出 / 块内因果打分矩阵 | $S_{[t]}\in\mathbb{R}^{d_k\times d_v}$；$Q_{[t]},K_{[t]}\in\mathbb{R}^{C\times d_k}$；$O_{[t]}\in\mathbb{R}^{C\times d_v}$；$A_{[t]}\in\mathbb{R}^{C\times C}$ |
+| $U_{[t]},W_{[t]},\tilde V_{[t]}$ | UT 变换输出 / 伪 value | $U_{[t]},\tilde V_{[t]}\in\mathbb{R}^{C\times d_v}$；$W_{[t]}\in\mathbb{R}^{C\times d_k}$；$\tilde V_{[t]}=U_{[t]}-W_{[t]}S_{[t]}$ |
+| $w_l,\phi$ | AttnRes 伪查询 / 打分函数 | $w_l\in\mathbb{R}^{d}$；$\phi(q,k)=\exp(q^{\top}\operatorname{RMSNorm}(k))$ |
+| $k_i,v_i$；$b_n,b_n^i$；$N$ | 来源 key/value；块表示 / 部分和；块数 | $k_i=v_i\in\mathbb{R}^{d}$；$i=0$ 是 embedding；$N=8$（7 个满块 12 层 + 末块 9 层） |
+| $f_i,\alpha_{i\to l},h_1,\mathcal{B}_n,S$ | 第 $i$ 层输出 / 第 $l$ 层对来源 $i$ 的权重 / token embedding / 第 $n$ 块的层集合 / 每块层数（$S$ 与 KDA 状态 $S_t$ 重名） | $f_i(h_i)$ 为第 $i$ 层输出；$h_1$ 是 embedding；$S=L/N$ |
+| $N_s,\mathcal{T}_k(x)$ | 共享专家数 / 选中专家集 | 2；$\lvert\mathcal{T}_k\rvert=16$ |
 | $E_i^{\text{routed}}$, $E_j^{\text{shared}}$ | 路由 / 共享专家 FFN | 路由专家 intermediate 3,072 |
-| $p_i$ | 路由专家 $i$ 的混合权重 | 原文未给归一化细节 |
-| $W_\downarrow$, $W_\uparrow$ | 潜空间下投影 / 上投影 | $d\to\ell$ / $\ell\to d$ |
-| $x$, $z$, $u$ | LatentMoE 的输入表示 / 潜空间表示 / 聚合结果 | $z,u\in\mathbb{R}^{\ell}$；$x\in\mathbb{R}^{d}$ |
-| $c_t$, $W_c$ | MLA 的 KV 潜向量 / 压缩投影 | 推理时只缓存 $c_t$；$W_c$ 形状原文未给 |
-| $\beta_1,\beta_2$ | SiTU-GLU 两个分支的平滑上限 | 4 / 25 |
-| $W_g,W_u$ | SiTU-GLU 的门分支 / 上分支投影 | 原文未给形状 |
-| $b_j$ | 专家 $j$ 的路由偏置 | 只进 Top-k 选择，不进混合权重 |
-| $s_{:,j}$ | batch 内所有 token 给专家 $j$ 的分数 | 列向量 |
-| $\alpha^{(t)}$ | QB 中每个 token 的 cutoff（Top-$(k+1)$ 的第 $k+1$ 名） | 原文只写 cutoff 的来源；本笔记按式中用法理解为逐 token 向量 |
-| $n$, $k$ | 专家总数 / 每 token 激活数 | 896 / 16（用于 $k/n$；与 KDA 的 $k_t$ 不是同一符号） |
-| $B$ | QB 直方图的 bin 数 | 1,000 |
-| $r_{\text{opd}}$ | MOPD 的逐 token 蒸馏奖励 | 式中所写 |
-| $\pi_{\text{teacher}}^{(d,e)}$, $\pi_\theta$ | 教师 / 学生策略 | — |
-| $R_{\max}$ | 蒸馏奖励裁剪上限 | 原文未给数值 |
-| $\mathrm{sg}(\cdot)$ | stop-gradient | — |
+| $p_i$（Eq 13 写作 $p_{i,j}$） | 路由专家混合权重 | 由 Eq 13 在选中集上、用原始分数归一化 |
+| $W_\downarrow$, $W_\uparrow$ | 潜空间下 / 上投影 | $d\to\ell$ / $\ell\to d$ |
+| $x$, $z$, $u$, $y$ | LatentMoE 输入 / 潜空间表示 / 聚合结果 / 层输出（Eq 6/7 的 $y_t$ 是注意力输出） | $z,u\in\mathbb{R}^{\ell}$；$x,y\in\mathbb{R}^{d}$ |
+| $W_g$；$W_u$；$\beta_1,\beta_2$ | 注意力输出门 / SiTU 上分支 / 平滑上限 | 两处 $W_g$ 同名但不同矩阵；$\beta_1=4$，$\beta_2=25$ |
+| $W_r$, $s_i$, $s_{:,j}$ | 路由打分投影 / 第 $i$ 个 token 的原始分数 / batch 内给专家 $j$ 的分数列 | 形状原文未给；$s_i=\operatorname{Sigmoid}(W_rx_i)$ |
+| $b_j,\hat b_j,\alpha^{(t)}$ | 专家路由偏置 / Eq 14 的下一步候选偏置 / 每 token 的 cutoff（Top-$(k+1)$ 第 $k+1$ 名） | 偏置只进选择；cutoff 为逐 token 标量 |
+| $m,q,n,k,B$ | batch token 数 / 目标负载 / 专家数 / 激活数 / 直方图 bin 数 | $q=mk/n$；896 / 16；$B=1000$ |
+| $r_{\text{opd}},\pi_{\text{teacher}}^{(d,e)},\pi_\theta,R_{\max}$ | MOPD 奖励 / 教师 / 学生 / 裁剪上限 | $d$ 领域（与 hidden 维度 $d$ 重名），$e$ 推理档位；$R_{\max}$ 未给数值 |
+| $\lambda,\tau,\sigma,\ell_0,b_0$ | 部分 rollout 比例 / 预算倍数 / 冗长倍数 / 初始冗长 / 初始预算 | 标量；原文未给数值 |
+| $W_{E3},L_{\mathrm{LK}},\mathrm{sg}(\cdot)$ | EAGLE-3 融合投影 / 负对数接受率损失 / stop-gradient | $W_{E3}$ 初始化为 $[0\ 0\ I]$ |
+| $\mathcal{V},V$；$p,q$ | 词表集合 / 词表大小（Eq 10 的 $V$ 另指 AttnRes 的 value 矩阵，原文重名）；LK 损失中的 target / draft 下一 token 分布（与路由权重 $p_i$ 重名） | $V=160\mathrm{K}$；$p,q$ 长度 $V$、温度 1 |
+
+### 前置知识：读懂本节所需的背景
+
+以下五条是 §2 直接调用、但没有从头定义的机制；标「本笔记补充（前置）」的内容来自前作或通用文献，不是 K3 的贡献。K3 有简述的小节已注明。
+
+**① delta rule 与 KDA**（DeltaNet / Gated DeltaNet；K3 §2.1.1 的 Eq 1–2 给出递推与参数化）。delta rule 写入新键值前先沿当前 key 方向擦掉旧关联；GDN 再加「每头一个标量」衰减；KDA 把标量换成 $d_k$ 维逐通道向量。直觉：逐通道 $\alpha$ 让不同 key 通道以不同速度遗忘；代价是每个头要产生 $d_k$ 个衰减率而不是 1 个——本笔记补充（前置）。
+
+```math
+\begin{aligned}
+\text{DeltaNet:}\quad & S_t=\left(I-\beta_t k_t k_t^{\top}\right)S_{t-1}+\beta_t k_t v_t^{\top},\\
+\text{GDN / KDA:}\quad & S_t=\left(I-\beta_t k_t k_t^{\top}\right)\operatorname{Diag}(\alpha_t)S_{t-1}+\beta_t k_t v_t^{\top},\quad \alpha_t\in\mathbb{R}\ \text{(GDN)},\ \alpha_t\in\mathbb{R}^{d_k}\ \text{(KDA)}.
+\end{aligned}
+```
+
+**② 分块与 UT/WY 变换**（Kimi Linear；K3 给出 Eq 3/4 的形式，UT 变换的推导交给 Kimi Linear）。直觉：逐 token 递推在 GPU 上只能串行，所以把序列切成 $C$ 个 token 的块：块间仍串行、只传 $S_{[t]}$；块内把全部因果交互写成一次掩码矩阵乘。每步转移是 $I-\beta_t k_t k_t^{\top}$ 的 rank-1 修正；WY/UT 变换把这些修正打包成 $W_{[t]}$、$U_{[t]}$（由 $C\times C$ 下三角方程前向替换解出，避免显式求逆），于是块末状态写成 $S_{[t+1]}=\operatorname{Diag}(\gamma^{C}_{[t]})S_{[t]}+(\Gamma^{i\to C}_{[t]}\odot K_{[t]})^{\top}(U_{[t]}-W_{[t]}S_{[t]})$，块内输出是 Eq 4 的 $A_{[t]}\tilde V_{[t]}$；衰减通过逐行缩放 $K$ 吸收（$K/\Gamma$）——本笔记补充（前置），完整推导见 Kimi Linear §3.1。注意这里的 $\Gamma^{i\to C}_{[t]}$ 与 K3 Eq 3 的 $\Gamma^{1\to C}_{[t]}$ 不是同一个矩阵：前者第 $i$ 行是 $\gamma^{i\to C}_{[t]}$（从位置 $i$ 衰减到块末），后者第 $r$ 行是 $\gamma^{1\to r}_{[t]}$（从块首衰减到位置 $r$）。
+
+**③ MLA 的 KV 低秩压缩**（DeepSeek-V2；K3 §2.1.2 只重述结论）。直觉：每 token 的 KV 压成低维 latent，算注意力时再上投影重建；所有头共享同一份 latent，因此是 MQA 式缓存——本笔记补充（前置）。
+
+```math
+c_t=W_cx_t\in\mathbb{R}^{d_c},\qquad k_t^{R}=\mathrm{RoPE}(W_{KR}x_t)\in\mathbb{R}^{d_R};\qquad k_t=W_{UK}c_t,\quad v_t=W_{UV}c_t.
+```
+
+推理只缓存 $c_t$ 与（标准 MLA 的）RoPE key $k_t^{R}$，每 token KV cache 从 $2n_hd_h$ 降到 $d_c+d_R$，代价是多做上投影；K3 全 NoPE，只缓存 $c_t$，位置由前面的 KDA 层提供。
+
+**④ Muon 的动量 + Newton–Schulz 正交化**（Muon；K3 §2.5 沿用 [112, 147] 的 per-head 变体）。先累积动量，再用 Newton–Schulz 迭代把动量矩阵近似正交化（奇异值拉平到 1），最后按正交化结果更新：$M_t=\mu M_{t-1}+G_t$，$O_t=\operatorname{NS}(M_t)\approx UV^{\top}$（$M_t=U\Sigma V^{\top}$），$W_t=W_{t-1}-\eta O_t$；NS 迭代 $X\leftarrow aX+b(XX^{\top})X+c(XX^{\top})^{2}X$，$(a,b,c)=(3.4445,-4.7750,2.0315)$，通常 5 步；K3 另用 0.1 的 weight decay（§3.3）。直觉：只保留更新方向、丢掉奇异值大小，避免少数大奇异值主导——本笔记补充（前置）。
+
+**⑤ MoE 的 Top-k 路由与无辅助损失均衡**（K3 §2.3.3 给了 Eq 13/14，这里只补背景）。每 token 用 sigmoid 打分，加专家偏置后取 Top-k；偏置只参与选择、不参与混合权重：$s_i=\operatorname{Sigmoid}(W_rx_i)$，$\mathcal{T}_i=\operatorname{argtopk}(s_i+b)$，$p_{i,j}=s_{i,j}/\sum_{r\in\mathcal{T}_i}s_{i,r}$。直觉：$b_j$ 只改「分数线」、不改「录取权重」。DeepSeek-V3 式原版用 $b_j\leftarrow b_j+\gamma\operatorname{sign}(\bar\ell-\ell_j)$ 小步调；K3 改成 Eq 14 的一步分位解——本笔记补充（前置）。
 
 ### 数据流：一个 block 里信息怎么走
 
-输入先过 token embedding；图像与视频经 MoonViT-V2 → MLP → 与文本共享的 embedding。主干 93 层 = 23 个「3×(KDA + Stable LatentMoE) + 1×(Gated MLA + Stable LatentMoE)」块 + 末尾 1 层 MLA，保证最后一层一定是全局注意力。
-
-每层开头不是简单相加，而是用 AttnRes 从「embedding + 所有前序块表示」里取一次加权和；KDA 或 MLA 的输出经全秩输出门后进入 Stable LatentMoE——2 个全宽共享专家 + 16 个潜空间路由专家，聚合后再升维回模型宽度。
+输入先过 token embedding；图像与视频经 MoonViT-V2 → MLP 投到共享 embedding。主干 93 层 = 23 个「3×(KDA + LatentMoE) + 1×(Gated MLA + LatentMoE)」块 + 末尾 1 层 MLA。每层开头不是简单相加，而是用 AttnRes 从「embedding + 前序块表示 + 本块已算出的部分和」里取一次加权和；KDA 或 MLA 的输出经全秩输出门后进入 Stable LatentMoE——2 个全宽共享专家 + 16 个潜空间路由专家，聚合后再升维回模型宽度。
 
 ![Figure 2：Kimi K3 架构](assets/fig2-architecture.png)
 
 *Figure 2（原文 p3，CC BY-NC-ND 4.0）：右侧为主干，每个 block = 3×(KDA + Stable LatentMoE) + 1×(Gated MLA + Stable LatentMoE)；左侧上为 Stable LatentMoE，左侧下为 KDA，右下为 MoonViT-V2 视觉通路。*
 
-### KDA：delta rule 加逐通道遗忘（原文 Eq 1）
+### KDA：delta rule 加逐通道遗忘（原文 Eq 1、Eq 2，p4）
 
 ```math
 S_t = \left(I-\beta_t k_t k_t^{\top}\right)\operatorname{Diag}(\alpha_t)S_{t-1}+\beta_t k_t v_t^{\top},
 \qquad \tilde{o}_t = S_t^{\top} q_t
 ```
 
-**逐项读法**：状态先按通道乘一个遗忘系数 $\alpha_t$，再减去「沿当前 key 方向的分量」（delta rule 的写入修正），最后写入 $\beta_t k_t v_t^{\top}$；输出是状态对 query 的投影。$\alpha_t$ 是逐通道的（$d_k$ 维），$\beta_t$ 是标量式的写入强度。要点是 $\operatorname{Diag}(\alpha_t)$ 乘在状态的行方向，而 $(I-\beta_t k_t k_t^{\top})$ 才是真正的「擦除」——这个顺序决定了状态转移矩阵依赖当前 token，也正是后文 KCP 需要合成「累计转移」的原因。
+**逐项读法**：状态先按通道乘遗忘系数 $\alpha_t$，再减去「沿当前 key 方向的分量」（delta rule 的写入修正），最后写入 $\beta_t k_t v_t^{\top}$；输出是状态对 query 的投影。$\alpha_t$ 逐通道（$d_k$ 维），$\beta_t$ 是每头标量。$\operatorname{Diag}(\alpha_t)$ 乘在状态的行方向（每个 key 通道一行），而 $(I-\beta_t k_t k_t^{\top})$ 才是真正的「擦除」——这个顺序使状态转移依赖当前 token，这也是 K3 的跨设备并行（KCP，§5.1.2）必须合成「累计转移」、不能把各段状态直接相加的原因。各量来源见 Eq 2：q/k 过 ShortConv+Swish 再 L2Norm，v 只过 ShortConv+Swish，$\beta_t^h=\operatorname{Sigmoid}(W_\beta^hx_t)$，$z_t^h=W_\alpha^{\uparrow}W_\alpha^{\downarrow}x_t+b_\alpha^h\in\mathbb{R}^{d_k}$。ShortConv 给局部上下文，L2Norm 控 key 范数，低秩投影比直接学 $d_k$ 维门控省参数。
 
-### 分块并行与有界衰减（原文 Eq 4、Eq 5）
+### 分块并行：块间递推、块内矩阵乘（原文 Eq 3、Eq 4，p4）
 
-块内用 UT 变换把递推变成两个矩阵乘：一个带前序块状态的 inter-chunk 项，一个块内因果注意力的 intra-chunk 项。工程麻烦在块内对角线 tile：Kimi Linear 时代要逐位置对计算，无法用 Tensor Core。K3 的第一个改动是把 log-decay 从无界负 Softplus 换成有界缩放 sigmoid：
+把序列切成 $C$ 个 token 的块，$S_{[t]}$ 是进入块 $t$ 的状态；块内位置 $i$ 到 $j$ 的累计衰减是 $\alpha$ 的连乘（Eq 3）：
+```math
+\gamma^{i\to j}_{[t]}:=\prod_{r=i}^{j}\alpha^{r}_{[t]},\qquad \gamma^{r}_{[t]}:=\gamma^{1\to r}_{[t]},\qquad
+\Gamma^{1\to C}_{[t]}=\left[\gamma^{1}_{[t]},\dots,\gamma^{C}_{[t]}\right]^{\top}\in\mathbb{R}^{C\times d_k}
+```
+**逐项读法**：$\gamma^{i\to j}_{[t]}$ 是块内两个位置之间的累计衰减，$\Gamma^{1\to C}_{[t]}$ 把每个位置的累计衰减按行堆叠，供 Eq 4 逐行缩放 Q/K。UT 变换给出 $U_{[t]},W_{[t]}$ 与伪 value $\tilde V_{[t]}:=U_{[t]}-W_{[t]}S_{[t]}$，于是块内所有输出一次算完（Eq 4）：
+
+```math
+\begin{aligned}
+A_{[t]}&=\operatorname{Tril}\!\left[\left(Q_{[t]}\odot\Gamma^{1\to C}_{[t]}\right)\left(K_{[t]}/\Gamma^{1\to C}_{[t]}\right)^{\top}\right],\\
+O_{[t]}&=\underbrace{\left(\Gamma^{1\to C}_{[t]}\odot Q_{[t]}\right)S_{[t]}}_{\text{inter-chunk}}+\underbrace{A_{[t]}\tilde V_{[t]}}_{\text{intra-chunk}}.
+\end{aligned}
+```
+
+**逐项读法**：$\operatorname{Tril}$ 保留下三角（含对角线，因为每个输出读「当前 token 更新后」的状态）。第一项从前序块继承状态，第二项做块内因果交互；$U,W$ 把块内每步 rank-1 转移累积成一个矩阵，不必逐位置递推。代价是 $1/\Gamma$ 会放大 key，这正是下一个改动要处理的数值问题。
+
+### 有界衰减：让对角线 tile 也能走 Tensor Core（原文 Eq 5，p5）
+
+Kimi Linear 的 log-decay 是 $g_t^h=-e^{A^h}\operatorname{Softplus}(z_t^h)\in(-\infty,0)^{d_k}$，无下界；分块时若把块再切成 16-token tile，非对角 tile 能走 Tensor Core，对角 tile 仍需逐位置对计算。K3 换成有界缩放 sigmoid：
 
 ```math
 g_t^{h}=g_{\min}\operatorname{Sigmoid}\!\left(e^{A^{h}}z_t^{h}\right)\in(g_{\min},0)^{d_k},
 \qquad \alpha_t^{h}=\exp(g_t^{h})\in(e^{g_{\min}},1)^{d_k}
 ```
 
-**逐项读法**：$z_t^{h}$ 是低秩投影出来的逐通道 decay logit，$A^{h}$ 是每头可学的 log-scale，$g_{\min}=-5$ 是常数下界。于是每个 $\alpha$ 都严格大于 $e^{-5}\approx6.7\times10^{-3}$，16-token tile 的累计 log-decay 落在 (−80,0)，倒数缩放因子小于 $e^{80}$，留在 BF16 动态范围内——这正是对角线 tile 也能用稠密 Tensor Core 矩阵乘、彻底去掉「逐位置对」路径的原因。代价是单步遗忘率有下界，模型无法表达「一步几乎清空状态」。
+**逐项读法**：$A^{h}$ 是每头可学 log-scale（初始 0），$g_{\min}=-5$。于是 $\alpha>e^{-5}\approx6.7\times10^{-3}$，16-token tile 累计 log-decay 落在 (−80,0)，倒数缩放因子小于 $e^{80}$，留在 BF16 内——对角线 tile 也能走稠密 Tensor Core 矩阵乘。代价是单步遗忘率有下界，无法表达「一步几乎清空状态」。
 
-### Gated MLA 与 NoPE
-
-MLA 把 KV 压成低维潜向量 $c_t=W_c x_t$，只缓存 $c_t$（K2/K2.5 的老配方）。K3 的关键变化是**所有 MLA 层改用 NoPE**：不给 query/key 加任何显式位置编码，位置与近因信息由中间的 KDA 层提供，MLA 只负责无限制的全局内容交互。好处很直接：扩上下文时不用重调 RoPE base、不用 YaRN。KDA 与 MLA 的输出都加了输入相关的**全秩输出门**；训练时注意力输出保持在 FP32（修正 flash attention 的偏置舍入误差），代价是输出 tile 的片上占用翻倍，因此重写训练核让它与 KV staging buffer 重叠。
-
-### Attention Residuals：把注意力搬到深度方向
-
+### 输出门：KDA 与 Gated MLA（原文 Eq 6、Eq 7，p5）
 ```math
-\alpha_{i\to l}=\frac{\phi(q_l,k_i)}{\sum_{j=0}^{l-1}\phi(q_l,k_j)},
-\qquad h_l=\sum_{i=0}^{l-1}\alpha_{i\to l}\,v_i,
-\qquad \phi(q,k)=\exp\!\left(q^{\top}\operatorname{RMSNorm}(k)\right)
+\text{KDA:}\quad y_t=W_o\left[\operatorname{Sigmoid}(W_gx_t)\odot\operatorname{RMSNorm}(\tilde{o}_t)\right],
+\qquad
+\text{Gated MLA:}\quad y_t=W_o\left[\operatorname{Sigmoid}(W_gx_t)\odot\tilde{o}_t\right]
 ```
 
-**逐项读法**：第 $l$ 层用一组可学的伪查询 $q_l=w_l$ 对所有前序表示做 softmax 注意力；key 与 value 都取各层输出（第 0 个是 token embedding），权重由伪查询与 RMSNorm 后的 key 的内积决定。RMSNorm 是为了防止输出幅值大的层垄断权重。全量形式是 $O(L^{2}d)$ 算术，层数不到 100 时可承受；真正的瓶颈是 $O(Ld)$ 的激活驻留，以及流水线并行下的跨 stage 通信。
+**逐项读法**：门是逐通道、输入相关、满秩的 $W_gx_t$，让每个 token 自己决定从注意力读回多少通道；K3 把 KDA 原来的低秩门换成满秩门（§2.1.1 末）。MLA 侧的关键变化是**所有层用 NoPE**（相对 K2/K2.5，沿用 Kimi Linear 的混合设计）：不加显式位置编码，位置与近因信息由 KDA 层提供，MLA 只做全局内容交互；扩上下文因此不用重调 RoPE base 或 YaRN，标准 MLA 的解耦 RoPE key 也不存在（前置③）。训练时注意力输出保持 FP32（修正 flash attention 的偏置舍入误差），代价是输出 tile 片上占用翻倍，训练核与 KV staging buffer 重叠。
 
-因此实际用 **Block AttnRes**：把 L 层切成 $N=8$ 块、每块 12 层（最后一块不满），块内输出求和成一个块表示，跨块只对 8 个块表示做注意力（块内第 $i$ 层再把自己的部分和并进去）；加上 embedding 共 9 个来源。显存与通信从 $O(Ld)$ 降到 $O(Nd)$，推理时块间并行结果可用 online softmax 与块内顺序部分和合并。K3 的 93 层是 8 块 × 12 = 96 的「末块不满」情形，论文明确写了这一点。
+### Attention Residuals：把注意力搬到深度方向（前作 [58]；原文 Eq 8–10，p6）
 
-### Stable LatentMoE：潜空间路由与三个补丁
+**归属**：AttnRes 出自 Kimi Team 的前作 *Attention Residuals*（预印本，2026，原文引用 [58]），不是 K3 的贡献。原文 §2.2 把它接到 93 层主干上并给出完整定义；§5.4.2 的 Block AttnRes 也标 [58]，`N≈8` 的经验同样来自该前作。下面按原文 Eq 8–10 复述其形式。
 
-路由路径是 $x\to z=W_\downarrow x\in\mathbb{R}^{\ell}$（$\ell=3584$）→ 选中的 16 个专家在潜空间计算 → 加权聚合 $u$ → $W_\uparrow$ 映回 $d$ 维；两个共享专家走全宽路径。
+```math
+k_i=v_i=\begin{cases}h_1, & i=0\\ f_i(h_i), & 1\le i\le l-1\end{cases},\qquad
+\alpha_{i\to l}=\frac{\phi(q_l,k_i)}{\sum_{j=0}^{l-1}\phi(q_l,k_j)},\qquad
+h_l=\sum_{i=0}^{l-1}\alpha_{i\to l}\,v_i
+```
 
+**逐项读法**：第 $l$ 层用可学伪查询 $q_l=w_l$ 对所有前序表示做 softmax 注意力；key 与 value 都取各层输出 $f_i(h_i)$，第 0 个是 embedding $h_1$。$\phi(q,k)=\exp(q^{\top}\operatorname{RMSNorm}(k))$；RMSNorm 防止输出幅值大的层垄断权重。全量形式是 $O(L^{2}d)$ 算术，层数不到 100 时可承受；真正瓶颈是 $O(Ld)$ 激活驻留与流水线跨 stage 通信。因此实际用 **Block AttnRes**：把 L 层切成 $N=8$ 块，93 层 = 7 个满块 × 12 层 + 末块 9 层（原文称 `partial final block`），块内输出求和成 $b_n=\sum_{j\in\mathcal{B}_n}f_j(h_j)$，$b_n^{i}$ 是块内前 $i$ 层部分和，并令 $b_0=h_1$ 把 embedding 也算一个来源（共 9 个来源）。第 $n$ 块第 $i$ 层的 value 矩阵是（Eq 10）：
+```math
+V=\begin{cases}
+\left[b_0,b_1,\dots,b_{n-1}\right]^{\top}, & i=1\ \text{(first layer)}\\[2pt]
+\left[b_0,b_1,\dots,b_{n-1},b_n^{i-1}\right]^{\top}, & i\ge2\ \text{(subsequent layers)}
+\end{cases}
+```
+
+**逐项读法**：块第一层只能看前序块；从第二层起把本块前 $i-1$ 层的部分和也作为一个来源，既有块级粗读、又不丢块内已算出的信息。key 与权重仍按 Eq 8/9，最后输出层聚合全部 $N$ 个块表示。显存与通信从 $O(Ld)$ 降到 $O(Nd)$，推理时块间并行结果可用 online softmax 与块内顺序部分和合并。
+
+### Stable LatentMoE：潜空间路由与三个补丁（原文 Eq 11–14，p7–9）
+
+**归属**：把路由专家放进窄潜空间本身来自前作 LatentMoE（原文引用 [32]）；RMSNorm、SiTU-GLU 与 Quantile Balancing 是 K3 的三个稳定化改动。下面按原文 Eq 11–14 复述。
+
+路由路径是 $x\to z=W_\downarrow x\in\mathbb{R}^{\ell}$（$\ell=3584$）→ 选中的 16 个专家在潜空间计算 → 加权聚合 $u$ → $W_\uparrow$ 映回 $d$ 维；两个共享专家走全宽路径（Eq 11）：
 ```math
 u=\sum_{i\in\mathcal{T}_k(x)} p_i E_i^{\text{routed}}\left(W_\downarrow x\right),
 \qquad y=\sum_{j=1}^{N_s}E_j^{\text{shared}}(x)+W_\uparrow\operatorname{RMSNorm}(u)
 ```
 
-**逐项读法**：路由专家只在 $\ell$ 维里算，聚合后再用 RMSNorm 归一化、最后升维回模型宽度，与两个全宽共享专家的输出相加。RMSNorm 是 K3 相对原版 LatentMoE 的第一个补丁——原版直接把 $u$ 升维，$u$ 的尺度会随「选中了谁、权重多大」漂移，插一个归一化后路由分支对尺度不敏感；作者称它不仅稳训练，还稳定提升验证损失与下游指标（未给消融数字）。
-
-第二个补丁是 **SiTU-GLU**：把 SwiGLU 的两个无界因子都套上平滑上限 $\beta\tanh(\cdot/\beta)$。
-
+**逐项读法**：路由专家只在 $\ell$ 维里算，聚合后先 RMSNorm 再升维，与两个全宽共享专家的输出相加。RMSNorm 是相对原版 LatentMoE 的第一个补丁——原版直接升维，$u$ 的尺度会随「选中了谁、权重多大」漂移，归一化后路由分支对尺度不敏感；作者称它稳定提升验证损失与下游指标（未给消融数字）。第二个补丁是 **SiTU-GLU**：把 SwiGLU 的两个无界因子都套上平滑上限 $\beta\tanh(\cdot/\beta)$（Eq 12）。
 ```math
 \operatorname{SiTU\text{-}GLU}(x)=\left[\beta_1\tanh\!\left(\frac{W_g x}{\beta_1}\right)\odot\operatorname{Sigmoid}(W_g x)\right]\odot\left[\beta_2\tanh\!\left(\frac{W_u x}{\beta_2}\right)\right]
 ```
 
-**逐项读法**：门分支保留 sigmoid（负半轴仍趋 0），但把「线性因子」换成受 $\beta_1$ 限制的缩放 tanh；上分支同样受 $\beta_2$ 限制。$\beta_1=4$、$\beta_2=25$ 时逐坐标有 $\lvert\text{输出}\rvert\le\beta_1\beta_2=100$（附录 B 的原文 Eq 19），而原点附近 $\beta\tanh(z/\beta)=z+O(z^{3}/\beta^{2})$，与 SwiGLU 一阶一致、$\beta\to\infty$ 时逐点退化为 SwiGLU。和硬截断的区别是饱和边界外仍有非零梯度。
+**逐项读法**：门分支保留 sigmoid，但把线性因子换成受 $\beta_1$ 限制的缩放 tanh；上分支受 $\beta_2$ 限制。$\beta_1=4$、$\beta_2=25$ 时逐坐标有 $\lvert y\rvert\le\beta_1\beta_2=100$（附录 B Eq 19），原点附近 $\beta\tanh(z/\beta)=z+O(z^{3}/\beta^{2})$（Eq 18），与 SwiGLU 一阶一致、$\beta\to\infty$ 时逐点退化；和硬截断的区别是饱和边界外仍有非零梯度。
 
-第三个补丁是 **Quantile Balancing**（QB）：保留「偏置只进 Top-k 选择、不进混合权重」的无辅助损失框架，但把固定步长的 sign 更新换成一步到位的分位数解。
+第三个补丁是 **Quantile Balancing**（QB）。先看路由本身（Eq 13）：每 token 用 sigmoid 打分，加偏置后取 Top-k；偏置只进选择、不进权重：
+```math
+s_i=\operatorname{Sigmoid}(W_rx_i),\qquad
+\mathcal{T}_i=\operatorname{argtopk}(s_i+b),\qquad
+p_{i,j}=\frac{s_{i,j}}{\sum_{r\in\mathcal{T}_i}s_{i,r}},\quad j\in\mathcal{T}_i
+```
+
+**逐项读法**：$p_{i,j}$ 只在选中集 $\mathcal{T}_i$ 上、用原始分数 $s$ 归一化；$b$ 完全不出现，所以调 $b$ 不改混合权重、也不改 router 梯度。原版无辅助损失方法用固定步长 sign 更新调 $b$，896 专家时收敛慢、易震荡；QB 换成一步分位解（Eq 14）：
 
 ```math
 \hat{b}_j^{(t+1)}\leftarrow-\operatorname{quantile}_{1-k/n}\!\left(s_{:,j}-\alpha^{(t)}\right),
 \qquad b^{(t+1)}\leftarrow\hat{b}^{(t+1)}-\operatorname{mean}\!\left(\hat{b}^{(t+1)}\right)\mathbf{1}
 ```
 
-**逐项读法**：对每个专家 $j$，取「本 batch 所有 token 上、它相对各自 cutoff 的 margin」的 $(1-k/n)$ 分位数，取负作为新偏置；再减均值（不影响 Top-k，只固定平移）。cutoff 来自 Top-$(k+1)$ 路由的第 $k+1$ 名，因此不用另算 token 侧分位数；更新只在下一步生效，不能用本 batch 自己的偏置路由自己。与 sign 更新的关系是：sign 只保留负载误差的方向，QB 直接跳到同一对偶目标的精确坐标最优，所以没有学习率类超参。
-
-工程上真正落地的是**直方图估计**（附录 D）：需要统计的量是「让专家 $j$ 正好落在 token 的 cutoff 上所需的偏置」，其取值范围被 sigmoid 值域与当前偏置夹住；每个 rank 本地 scatter-add 进 $n\times B$ 的计数矩阵，每层、每个 step 只做一次 $nB$ 个整数的 all-reduce，再从合并计数里取分位并线性插值。$B=1000$ 时误差不超过 bin 宽（约 $10^{-3}$ 量级），通信量只有「每 micro-batch 交换原始 margin」的 1% 以下；计数可加，所以估的是全局 batch 的分位数，不是各 rank 分位数的平均。
+**逐项读法**：对每个专家 $j$，取「本 batch 所有 token 上、它相对各自 cutoff 的 margin」的 $(1-k/n)$ 分位数，取负作为新偏置；再减均值（不影响 Top-k，只固定平移）。cutoff 来自 Top-$(k+1)$ 的第 $k+1$ 名，不用另算 token 侧分位数；更新只在下一步生效，不能用本 batch 自己的偏置路由自己。sign 只保留负载误差方向，QB 直接跳到同一对偶目标的精确坐标最优，所以没有学习率类超参。工程上落地的是**直方图估计**（附录 D）：统计量是「让专家 $j$ 正好落在 token cutoff 上所需的偏置」$r_{i,j}=\alpha_i-s_{i,j}$，范围被 sigmoid 值域与当前偏置夹住；每 rank 本地 scatter-add 进 $n\times B$ 计数矩阵，每层、每 step 只做一次 $nB$ 个整数的 all-reduce，再从合并计数取分位并线性插值。$B=1000$ 时误差不超过 bin 宽（原文说至多几个 $10^{-3}$），通信量不到「每 micro-batch 交换原始 margin」的 1%；计数可加，所以估的是全局 batch 分位数，不是各 rank 分位数的平均。
 
 ### 原生视觉与 Per-Head Muon
 
-- **MoonViT-V2 从零训练**（相对 K2.5 的最大改动）：K2.5 用 SigLIP 对比预训练权重初始化视觉塔，K3 改成纯 next-token prediction 从零训练。理由不是效果而是稳定性：接上预训练编码器后联合优化不稳，SigLIP 初始化的 MoonViT-3D 梯度范数持续更高、频繁尖峰，从零训练的 MoonViT-V2 全程平稳（Figure 6）；作者称视觉评测上与 SigLIP 初始化基线打平。
-- **视觉通路**：27 层、约 0.4B 参数、RMSNorm、线性与注意力投影全部去 bias；图像与视频完全共享参数，注意力分解为帧内空间 + 帧间时间，时间维再做池化；进 LLM 前做 2×2 pixel-shuffle（视觉 token 数降 4×），从而在 1M 上下文里装下最大 3584×3584 的输入。
-- **Per-Head Muon**：Muon 的 Newton–Schulz 正交化原本作用在整块 Q/K/V 投影矩阵上，等于把所有头当成一个耦合块，梯度与动量尺度大的头会主导共享更新方向。K3 按头切分动量矩阵、逐头正交化，既均衡各头更新尺度，也因「瘦长块」让 NS 迭代更便宜。
+- **MoonViT-V2 从零训练**（相对 K2.5 的最大改动）：K2.5 用 SigLIP 对比预训练权重初始化视觉塔，K3 改成纯 next-token prediction 从零训练。理由不是效果而是稳定性：接预训练编码器后联合优化不稳，SigLIP 初始化的 MoonViT-3D 梯度范数持续更高、频繁尖峰，从零训练的 MoonViT-V2 全程平稳（Figure 6）；作者称视觉评测上与 SigLIP 初始化基线打平。
+- **视觉通路**：27 层、约 0.4B 参数、RMSNorm、线性与注意力投影全部去 bias；图像与视频共享参数，注意力分解为帧内空间 + 帧间时间，时间维再池化；进 LLM 前做 2×2 pixel-shuffle（视觉 token 数降 4×），从而在 1M 上下文里装下最大 3584×3584 的输入。
+- **Per-Head Muon**（原文把 per-head 变体标注为 [112, 147]）：前置④的 NS 正交化原本作用在整块 Q/K/V 投影上，等于把所有头当成一个耦合块，动量尺度大的头会主导共享更新方向。K3 沿用按头切分动量矩阵、逐头正交化的做法，既均衡各头更新尺度，也因「瘦长块」让 NS 迭代更便宜（§2.5）。
 
-### 后训练：9 个专家合并回一个模型（原文 Eq 15）
+### 后训练：9 个专家合并回一个模型（原文 Eq 15、Eq 16，p14）
 
-SFT 用前代 Kimi 模型合成 agentic 轨迹，统一用 XTML 模板序列化（`[open]/[sep]/[close]` 三个特殊 token 替代尖括号，`[end_of_msg]` 作停止符）。RL 不为单任务训专用模型，而是三大域（general / general agents / coding agents）× 三档推理努力（low / high / max）= 9 个专家。最后用 MOPD 合并：
+SFT 用前代 Kimi 模型合成 agentic 轨迹，统一用 XTML 模板序列化（`[open]/[sep]/[close]` 替代尖括号，`[end_of_msg]` 作停止符）。RL 不为单任务训专用模型，而是三大域（general / general agents / coding agents）× 三档推理努力（low / high / max）= 9 个专家。原文只说策略优化沿用 K2.5 的算法、未在本节给目标式；通常这类做法是同一 prompt 采 K 条、用组内相对回报作优势（GRPO 式，本笔记补充（前置））。最后用 MOPD 合并：
 
 ```math
 r_{\text{opd}}^{d}(y_t\mid e,x,y_{<t})=\operatorname{clip}\!\left(\operatorname{sg}\!\left(\log\frac{\pi_{\text{teacher}}^{(d,e)}(y_t\mid x,y_{<t})}{\pi_{\theta}(y_t\mid e,x,y_{<t})}\right),-R_{\max},R_{\max}\right)
 ```
 
-**逐项读法**：学生自己在当前策略下采样出的 token，用教师对同一 token 的对数概率比作为稠密奖励；裁剪防止个别 token 的优势信号过大。$d$ 与 $e$ 的角色原文未明确定义，按上下文理解为教师侧领域/档位标记与学生侧条件。作者试过更细的 top-k 蒸馏目标，收敛速度与最终性能都没看到明显收益。
+**逐项读法**：$d$ 是教师所属领域，$e$ 是推理档位；教师条件在 $(d,e)$ 上，学生只条件在 $e$ 上；$d$ 不出现在学生侧，原文没有进一步说明合并后的学生如何区分领域，按式子只能确认档位是显式条件。学生在当前策略下采样 token，教师对同一 token 的对数概率比作为稠密奖励；$\operatorname{sg}$ 切断奖励对概率的梯度，裁剪防止个别 token 的优势信号过大。作者试过更细的 top-k 蒸馏目标，收敛速度与最终性能都没看到明显收益。部署侧：专家权重 MXFP4、激活 MXFP8，注意力/潜空间投影/共享专家/路由等非专家模块保持高精度；QAT 覆盖 SFT 与 RL 全程，rollout 与训练用同一量化方案以消除训练-推理失配。草稿模型把预训练就有的 MTP 层微调成 EAGLE-3 草稿头，输入融合第 1、4、最后一个 AttnRes 块的三级特征，投影矩阵初始化为 $[0\ 0\ I]$，训练时展开 7 步，损失直接用接受率的负对数（Eq 16）：
+```math
+\mathcal{L}_{\mathrm{LK}}=-\log\sum_{x\in\mathcal{V}}\min\left(p(x),q(x)\right)
+```
 
-RL 的两个配套机制值得单独记：**部分 rollout** 不等全部完成，完成比例到 λ 就暂停生成、进入策略优化，未完成的轨迹入队下一轮续跑（靠沙箱恢复），因此单条长轨迹会跨多个迭代，靠 per-token 正则把更新限制在局部邻域来容忍极端 off-policy；**预算与裁判** 给每个问题一个冷启动模型估的初始预算 b0(x)，总预算超过 τ·b0(x) 的轨迹奖励置 −1，不可验证任务则用锦标赛式二元比较，裁判必须走「读产物 → 生成 rubric → 逐条打分 → 记进 scorepad」的固定协议，并用「输出长度超过 σ·ℓ0 直接判负」抑制靠啰嗦刷分。
+**逐项读法**：$p$ 是目标模型的下一 token 分布，$q$ 是草稿头的分布；$\sum_x\min(p,q)$ 正是无损投机采样的逐 token 接受率，取负对数就是直接优化它，而不是优化 KL 替代目标。$p,q$ 都在温度 1 下取、不加辅助的 ground-truth 交叉熵项。直觉：草稿头先猜若干 token，目标模型一次并行验证，被接受的前缀就不必逐 token 重算。
 
-部署侧：专家权重 MXFP4、激活 MXFP8，注意力/潜空间投影/共享专家/路由等非专家模块保持高精度；QAT 覆盖 SFT 与 RL 全程，rollout 与训练用同一量化方案以消除训练-推理失配。草稿模型把预训练就有的 MTP 层微调成 EAGLE-3 草稿头，输入融合第 1、4、最后一个 AttnRes 块的三级特征，投影矩阵初始化为 [0 0 I]，训练时展开 7 步，损失直接用接受率的负对数（LK loss）。
+RL 的两个配套机制值得单独记：**部分 rollout** 不等全部完成，完成比例到 $\lambda$ 就暂停生成、进入策略优化，未完成的轨迹入队下一轮续跑（靠沙箱恢复），因此单条长轨迹会跨多个迭代，靠 per-token 正则把更新限制在局部邻域来容忍极端 off-policy；**预算与裁判** 给每个问题一个冷启动模型估的初始预算 $b_0(x)$，总预算超过 $\tau\cdot b_0(x)$ 的轨迹奖励置 −1，不可验证任务则用锦标赛式二元比较，裁判必须走「读产物 → 生成 rubric → 逐条打分 → 记进 scorepad」的固定协议，并用「输出长度超过 $\sigma\cdot\ell_0$ 直接判负」抑制靠啰嗦刷分。
 
 ### 与已有方法的结构差异
 
@@ -242,6 +303,8 @@ RL 的两个配套机制值得单独记：**部分 rollout** 不等全部完成�
 | 深度连接 | 固定残差相加 | AttnRes / Block AttnRes 跨层检索 | 每层多一次读取与伪查询 |
 | 专家宽度 | 专家吃满 hidden | 专家在 3584 维潜空间计算 | 链式矩阵乘需归一化与有界激活 |
 | 负载均衡 | auxiliary loss 或 sign 更新 | Quantile Balancing 一步分位解 | 需要直方图统计与 all-reduce |
+
+延伸阅读（不影响本节公式）：Kimi Linear 的 UT 推导见 [对应笔记](../2510.26692-v2-kimi-linear/note.md)；MLA 见 DeepSeek-V2；Muon 的 NS 迭代见其原论文。
 
 ---
 
@@ -296,6 +359,7 @@ RL 的两个配套机制值得单独记：**部分 rollout** 不等全部完成�
 ## 与其他工作的关系
 
 - **[Kimi Linear](../2510.26692-v2-kimi-linear/note.md)**（00132）：K3 的 KDA 直接来自它，3:1 混合比例也沿用它。K3 的两处实质改动是①把 log-decay 从无界负 Softplus 换成有界缩放 sigmoid（消除对角线 tile 的逐位置对计算），②输出门从低秩换成输入相关全秩。
+- **Attention Residuals（[58]，2026 预印本）与 LatentMoE（[32]）**：K3 的跨层注意力与潜空间 MoE 分别来自这两篇前作；K3 的工作是把它们接到 93 层主干上（Block AttnRes，N=8），并在 LatentMoE 上加 RMSNorm、SiTU-GLU、Quantile Balancing 三个稳定化补丁。
 - **[Kimi K2.5](../2602.02276-v2-kimi-k2.5/note.md)**（00156）：视觉通路（MoonViT 系列 + MLP projector、帧内/帧间分解、时间池化）与「按域训专家再合并」的后训练思路都承接 K2.5；最大差别是视觉编码器改为从零训练，以及用 MOPD 合并 9 个专家（K2.5 用的是 PARL 编排 + 冻结 subagent，两者不是同一机制）。
 - **DeepSeek-V4 / [V4.1-Flash](../deepseek-v4.1-flash/note.md)**（00172 / 00191）：同一问题域（百万 token 上下文 + 大规模 MoE 训练/推理）。K3 走「KDA 固定状态 + 稀疏全局层」的混合注意力路线，与 KV cache 压缩路线不同；本笔记未读这两篇细节，只作定位。
 

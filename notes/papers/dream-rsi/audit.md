@@ -275,3 +275,55 @@ Table 1（p.9，已逐格核对；Sum Diff 与 Circle Packing 越高越好，Aut
 7. **数学任务只报 3 项、其中一项落后**；Circle Packing 是并列而非改进。三个领域里真正体现"改进了发现质量"的只有 Sum–Difference 一项 + kernel 的两个任务。
 8. **本笔记基准版之外的证据未覆盖**：arXiv v2（43 页）新增了 harness optimization 实验（Terminal-Bench 2.1 上较种子 harness 提升 8 分以上）、kernel 侧的 PACEvolve 基线（上限两天）以及若干新对比系统。这些**本笔记未读、未核**；若关心「这套方法在 harness 自改进上也work吗」，需要另读 v2。
 9. **与 RSI 的距离**：本文改进的对象是**探索策略代码**，而发现质量提升的机制（更会分配算力）与"模型/系统能力自我提升"不是一回事；论文自身的贡献清单也把它定位在 "meta-exploration layer"。读的时候不宜把标题里的 Recursive Self-Improvement 直接读成能力自举。
+
+## 2026-11-28 方法自足与公式复核
+
+**基准文件**：`/tmp/opencode/pdfs/dream-rsi.pdf`，36 页，sha256 `b2403013a14c588d772fc6b66a2ae556e5e8e2bcc58402dd4b582d9ba95a793f`（与 `papers/00214-Dream-RSI.pdf` 归档一致）。
+
+**核对范围（逐页读原文矢量文本，非凭记忆）**：p.3–4 §2（replay simulator 与 model-based RL/Dreamer 的类比、"grounded model of the portion of the discovery space that has already been observed"）；p.4–6 §3 全节（发现树与动作 p.5；在线 rollout p.5；离线回放 p.5–6；回放目标与式 (1) p.6；策略改进与选择 p.6）；p.3 §1（被归为「固定探索策略」的引文列表：Novikov 2025 = AlphaEvolve、Ye 2026 = SimpleTES、Yan 2026b = PACEvolve）；p.13–15 参考文献（Dreamer 四篇、AlphaEvolve、SimpleTES、PACEvolve/PACEvolve++ 的准确条目）。
+
+**新增的前置知识**（`### 前置知识：读懂本节所需的背景`，5 条，每条标「本笔记补充（前置）」）：
+
+1. RSI 循环与「只改探索策略代码、模型/评估器/接口冻结」的设定（原文 §1、§3 有对应表述）；
+2. 进化式程序搜索的「提议–评估–选择」骨架（原文 §1 只把它当作背景归类，未展开）；
+3. model-based RL / Dreamer 的「学动力学模型 → 在模型里想象 → 改策略」循环（原文 §2 有简述，以前作 Hafner et al. 2019/2020/2023/2025 为准）；
+4. 探索控制器的参数化（超参向量 vs 可执行代码）与选择准则（本篇为 $\arg\max_m V^m$）；
+5. 历史树/回放池的构成与「零成本」的确切含义（不调用 agent 与评估器）。
+
+**公式与记号的修正/补充**：
+
+- **式 (1)（原文 p.6）**：形式与全部上下标、系数、分母 mask 逐项核对一致；把 $\max$ 的下标从笔记原写法 $\mathcal{T}_i^{m,k_i^{m,\star}}$ 改为原文的 $T_i^{m,k_i^{m,\star}}$，并补标「原文 Eq (1)，p.6」；新增「第三项只对非空回放而言、$\max\{1,\cdot\}$ 防除零」与「$T_i^{m,k_i^{m,\star}}\subseteq T_i$」两点原文说明。
+- **记号统一**：笔记原用 $\mathcal{T}$ 表发现树，与原文的 $T$ 不一致；方法节内统一为 $T$（$A(T)$、$A(T;W)$），与原文逐字符对齐。
+- **符号表补齐**：$t$、$i$、$m$、$k$、$T$、$T_i$、$T_i^{m,k}$、$C_i^{m,k}$、$k_i^{m,\star}$、$\operatorname{Child}(v;T_i)$、$\pi_t^m$；并注明原文批的记法是 $C_{t,i}^{m,k}$、笔记省略固定下标 $t$。
+- **3.3 离线回放**：新增三段澄清——(a) replay simulator 与 "world" 是原文的同义词（§2 脚注），但它是**记录**不是拟合出的动力学模型；(b) 在线与回放共用同一套树上决策接口，唯一区别是 `CONTINUE` 之后「生成新结果」还是「揭示已记录结果」（p.5）；(c) 无反事实外推：$\operatorname{Child}(v;T_i)=\varnothing$ 时不产生节点、拿不到分数，并引 §2 的 "grounded model" 原句。
+- **核心结论**：「可回放的世界模型」改为「可回放的『世界』」（避免读成学出来的 model）；**核心想法**「与 model-based RL 的区别」补一句：原文 §2 自己做此类比并把两者都叫 world，但 Dream-RSI 的 world 是记录。
+- **3.6 表格**：「在线元学习」一行改为「在线策略优化（原文 §1 所述的一类做法）」，避免把某一具体前作写成论文原文的分类；表后补一句「三行看到同一份历史、差别在把历史变成什么」。
+- **新增「延伸阅读」**（方法节末尾）：Dreamer 系列、AlphaEvolve、SimpleTES、PACEvolve/PACEvolve++、RRSI（仓库 00212 笔记链接），明确标注**不是读懂本节的前提**；并就地写清与 RRSI 的差别——RRSI 正则化「候选进入 incumbent 的筛选准则」，本篇选择的是「哪位探索策略版本进入下一轮」，二者对象不同。
+
+**属于本笔记补充、原文没有的**：前置知识里进化搜索的提议/选择记号（行内公式）、Dreamer 的想象回报目标 $\max_\pi\mathbb{E}[\sum\gamma^t\hat r_t]$、以及 $\pi:T\mapsto C\in A(T;W)$ 的控制器记号，都是通用背景的写法，不是原文公式；原文全篇只有式 (1) 一个编号公式，本次未新增编号公式。
+
+**仍无法确认/未改动**：$\beta_1,\beta_2,K_1,K_2,M$ 与 β 栅格在正文与附录中仍无取值；式 (1) 与附录 B 实现评测器（β 扫描 + 帕累托 AUC − 并行惩罚）不是同一目标，原文未说明这层替换（旧档案已记）；PACEvolve 在本基准版中没有实验数据（仅 §1 引文，v2 才作基线）。`doc_lint.py` 通过（0 问题）。
+
+## 2026-11-28 独立复核（第二遍，只读原文）
+
+- **基准**：`/tmp/opencode/pdfs/dream-rsi.pdf`，36 页；用 pymupdf 重抽 p3–p6（§2、§3 全节）、p7–p10（§4 与 Table 1、Figure 4）、p.13–15（References），不沿用上一节结论。
+- **确认（页/式号）**：
+  - 全文只有 **Eq (1)** 一个编号公式（p.6），$V^m_i=\max_{v\in T^{m,k^{m,\star}_i}_i}s_v-\beta_1N^m_i+\beta_2N^m_i/\max\{1,k^{m,\star}_i\}$ 与笔记逐项一致；$N^m_i=|T^{m,k^{m,\star}_i}_i|-1$、$V^m=\frac1t\sum_iV^m_i$、$\pi_{t+1}=\pi^{m^\star}_t$ 也一致。
+  - 发现树、$A(T)=\{r\}\cup\{\text{leaves}\}$、$A(T;W)$、在线随机转移、离线确定性揭示、$T^{m,k+1}_i=T^{m,k}_i\cup\{\operatorname{Child}(v;T_i):v\in C^{m,k}_{t,i}\}$、每个 policy–tree 从根重放、$K_2$ 的三个终止条件，均与 p.5–6 一致。
+  - 「不学动力学模型、没有反事实外推」：p.4 的 "a grounded model of the portion of the discovery space that has already been observed" 与「只揭示已记录结果」支持这一点；笔记三处表述一致。
+  - 数字抽查：Lasso 3587.1→2931.0 ms、550→317 calls、51200/317、Flash 2516.7→2350.6/3200→1879；数学 1.145427、1.456375/1.453675/1.456001、2.635983；kernel 2.43×/1.79×/2.09×/1.44×，均与 p.7–p.10 一致。
+- **本轮修正**：
+  1. **主要结果 Autocorrelation 的方向**：Table 1 表注写明 Auto Correlation **越低越好**。Dream-RSI 的 1.456375 在数值上高于 SimpleTES 的 1.453675、也高于自身固定基线的 1.456001，所以是「差于」两者；旧笔记写「低于」，在越低越好的口径下会被读反。已改为「数值高于（差于）」并保留三个数。
+  2. **$M$ 的口径**：原文写 "undergoes $M$ code revisions"，紧接着列出的却是 $\pi^0_t,\dots,\pi^{M-1}_t$（共 $M$ 个版本）。笔记按「$M$ 个版本」读，并就地注明这处口径缝隙，避免把 $M$ 读成「初始版 + $M$ 次修改」。
+  3. **$k^{m,\star}_i$ 的符号表说明**：它由回放实际走到哪一步决定，不是超参；旧写「原文未给数值」易误解，改为「$\le K_2$，随回放而变」。
+- **仍无法确认**：$\beta_1,\beta_2,K_1,K_2,M$ 与 β 栅格的取值；Lasso/kernel 数字背后的原始日志；代码仓库在阅读日的可用状态；式 (1) 与附录 B 的 β 扫描/AUC 目标之间的替换关系。
+- **校验**：`doc_lint.py` 通过（代码围栏 18 行成对、独立公式块 8 个、行内公式 181 个）。
+
+## 2026-11-29 第三轮独立审计
+
+- **基准**：`/tmp/opencode/pdfs/dream-rsi.pdf`，36 页，975,357 B，sha256 `b2403013a14c588d772fc6b66a2ae556e5e8e2bcc58402dd4b582d9ba95a793f`。本轮重新抽取 §2、§3、§4.1–§4.2 与 Eq (1) 的文本，逐条核对当前 `note.md`。
+- **确认**：全文唯一编号 Eq (1) 的 $V_i^m=\max_v s_v-\beta_1N_i^m+\beta_2N_i^m/\max\{1,k_i^{m,\star}\}$ 与 p6 逐符号一致；$A(T)=\{r\}\cup\{\text{leaves}\}$、$A(T;W)$、$T_i^{m,k+1}=T_i^{m,k}\cup\{\operatorname{Child}(v;T_i):v\in C_i^{m,k}\}$、「每个 policy–tree 对从根重放」均与 §3 一致；Autocorrelation **越低越好**（Table 1 表注），Dream-RSI 1.456375 高于（差于）SimpleTES 1.453675 与自身固定基线 1.456001，note 的方向正确；162× = 51200/317 的算术成立；Lasso 的 3587.1→2931.0 ms、550→317 calls 与 Table 图 3(a) 一致。
+- **修正**：
+  1. **$M$ 的口径不一致**：符号表原写「每轮策略修订次数」，但 §3.3 已按原文列出的 $\pi_t^0,\dots,\pi_t^{M-1}$ 读成「$M$ 个版本」；同节又写「$M$ 次修订后选」。已把符号表改为「每轮的策略版本数（原文写 undergoes $M$ code revisions，但列出 $M$ 个版本；本笔记按 $M$ 个版本读）」，并把「$M$ 次修订后选」改为「$M$ 个版本评测完后选」。
+- **未修/仍无法确认**：$K_1$、$K_2$、$M$、$\beta_1$、$\beta_2$、β 栅格与候选策略数量原文均未给；代码截至基准版未发布；Figure 3(b)/4 的逐点读数沿用上一轮的像素测量，本轮只核对 note 的转写。
+- **覆盖度**：A（表/数字）复核 Table 1、Figure 3(a) 与 162×；B（机制）复核 Eq (1)、历史树、CONTINUE、回放转移与选择；C（引用）复核 §3/§4 页码；D（措辞）复核「不学动力学模型」「Autocorrelation 越低越好」；E（图）本轮未重测 Figure 3(b)/4/5；F（读图）未重做；G（遗漏）复核前置知识五条与成本口径；H（一致性）复核 $M$ 的版本数/修订数；I（方法自足）复核 Eq (1) 与符号表。

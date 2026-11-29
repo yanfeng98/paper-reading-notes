@@ -387,3 +387,51 @@ Table 9 把 Terminal-Bench 的候选按类型拆开，TPR/TNR 的计算中**缺�
 - 原 §10「与本仓库其他条目的关系」完整版；
 - 原 §11「值得带走的判断」完整版；
 - 读者版新增的只有：方法的符号表与公式逐项读法、机制咬合段落、Table 8 的一条结论、边界与局限的压缩版；其余事实、数字均取自上述原节。
+
+## 2026-11-28 方法自足与公式复核
+
+**版本锚点**：arXiv:2611.13336v1，`/tmp/opencode/pdfs/2611.13336-v1-veritas.pdf`，876,989 B，31 页，sha256 `0d4725a6ae556b0aaea13002e72fe6c1ae26766284aff55b19776171f81c388c`（与首轮复核一致）。本轮重新打开 PDF 核对方法节，未重新下载、未改其他文件。
+
+**核对范围（页/表/节）**：§3.1 问题形式化（p3）、Table 1（p3）、§3.2 四阶段（p4）、§3.3 E/R/H（p4–5）、§3.4 自我改进（p5）、§4.1 评分候选与 Metrics（p5–6，130 dpi 渲染页逐符号核对 κ 公式）、Table 2（p6）、Table 4 表注（p7）、§4.5 分析（p8）、Appendix A.1 probe/repair/salvage（p14）、A.2 生成–打分隔离（p15）、A.3 循环与设计史 + Algorithm 1（p15–16）、Table 6（p16）、B.1 五道 gate（p16–17）、B.2 候选构造与认证数（p17–18）、C.1 Table 9（p20，130 dpi 渲染页逐格核对 TPR/TNR 与表注）、E.1 三段提示词（p28–29）、E.2 四个基准契约（p29–31）。另用 PDF 文本层全文检索 `Equation`/`Eq.`/`Algorithm`，确认**原文没有编号公式**；唯一的展示公式是 p6 的无编号 κ 定义。
+
+**新增的前置知识**（`### 前置知识：读懂本节所需的背景`，6 条）：① agent harness 与 evaluator/verifier 的分工（solver 产出 τ/E_f，evaluator 判分）；② 评测器为何是瓶颈（手写规则、LLM judge 偏差、reward hacking，附 MCP-Atlas 72/500 改判）；③ TPR/TNR 与 2×2 混淆矩阵，含一个按 Table 9 表注改写的公式块与逐项读法；④ `missing verdict counted as wrong` 对 κ* 读数的影响；⑤ 测试生成、变异测试与对抗候选（near-miss / equivalent / no-op / 截短 / 破坏输出）；⑥ 与 Self-Harness（verifier 做失败归因）、RRSI/AHE（优化 solver harness）的分工。①–⑥ 均标「本笔记补充（前置）」；原文有简述处注明 §1、§2、§3.1、§4.1、B.1 与页码。
+
+**修正项**：
+
+1. **oracle TPR 的过度概括（明确错误，表内可查）**：原文 Table 9 的 Claude Code + ERH 是 0.52，原文正文也只说 "Every plain harness and Veritas reject more than half of the reference solutions"。初稿两处写「所有 harness 的 oracle TPR 都低于 0.5」，已改为「所有 plain harness 与 Veritas 的 oracle TPR 都低于 0.5（Veritas 0.45；只有 Claude Code + ERH 达到 0.52）」。
+2. **R 在 pairwise 上的过度推广（表注只约束 SWE 一行）**：Table 4 表注只说 "On SWE-bench R is never activated"，没有说两个 pairwise 基准也不挂 R。初稿「两个 pairwise 基准……规则库在这些地方完全不启用」已改为「按证据须含 agent 的 τ 的定义推断不适用，但原文没有单独交代这两个基准的 R 开关」，并在方法 §1 补同一限定。
+3. **Table 9 分母口径**：在方法 §6 明确 TPR/TNR 同样把缺失 verdict 计为错；表注只对最后一行额外说明其分母是 89 个被官方测试拒绝的派生候选（trunc/linedrop 与 C1–C5），前两行才是 33 个 oracle / 33 个 no-op 候选，不能把最后一行推广到全表。
+4. **salvage 计数措辞**：「−R/−H 消融 6 次」改为「−R 与 −H 两组消融一共触发 6 次」，对应原文 "to 6 in the −R and −H ablation runs"（合计，不是各 6 次）。
+5. **SWE 认证数措辞**：「认证 140 个任务、……剩 138 个」改为「对 140 个任务跑 gate，……剩 138 个 certified 任务」，避免把 gated 与 certified 混为一谈。
+6. **τ² 的 89→58 补全**：补 43 fit / 19 validation / 27 test 与 4 个 fit/validation banking 任务无法打包，说明 89 个 full-power 任务为何只评分 58 个（A.3，p15）。
+7. **H 的九条覆盖**：初稿三组只覆盖 7 条，补入「不许造假」（不能恒真/恒假、不能用 try/except 吞掉失败）与「不许作弊/泄漏」（不联网、不读官方修复/测试/答案），并把 rule 7 的「对缺失字段/畸形输入容错、不崩溃」写进「怎么交付」。
+8. **判分接口**：新增契约段，写明 τ² `./checker.py` 的 `judge(messages, db_before, db_after) -> bool`、SWE `./verifier.py`（pytest 风格）、TB/TB-Sci `/app/verifier.sh`（退出码 0 = PASS）、pairwise 返回偏好；来源为 E.2（p29–31）与 Table 1。
+9. **Table 4 的 Full 脚注**：在主要结果补「SWE 的 Full 0.741 是消融系列自己的一跑，与 Table 2 的 0.720 是同配置另一次运行」，对应 Table 4 表注（p7）。
+10. **生成 verifier 与改进循环的边界**：在方法 §5 末尾明确「循环改的是 harness 指令与运行参数，不是已生成的 verifier；生成的 verifier 从未被放回循环去改进 solver，原文列为 future work」，并补 Algorithm 1（p15）与 Table 6（p16）的出处。
+11. **认证候选与评分候选分开**：补一段说明 τ²/SWE 的评分候选（agent run、去掉最后一个改数据库动作的同一 run、空 run；gold patch、空 patch、删一行新增代码的 corrupted patch）与认证候选不是同一组；两个 terminal 基准的评分候选就是认证候选（oracle/no-op/trunc/linedrop/C1–C5，TB-Science 另有 C6）。来源 §4.1（p5–6）。
+12. **结构补充**：方法节末新增「延伸阅读」，只放 Self-Harness（00198）、RRSI（00212）、AHE（00231）、HarnessDev（00189）四条非前置链接；正文没有「必须先读」的口气。
+
+**公式核对**：p6 的 κ 公式在 130 dpi 渲染页逐符号核对，`κ=(p_o−p_e)/(1−p_e)`、`p_e=p_V p_L+(1−p_V)(1−p_L)` 与原文一致，变量含义（p_o 一致比例、p_V/p_L 各自 PASS 比例）一致；原文无公式编号，笔记保留「原文没有给它公式编号」。新增的 TPR/TNR 公式块不是原文公式，是按 Table 9 表注（p20）改写，已在块后标注并给出逐项读法；缺失 verdict 的补法（标签 PASS 补 FAIL、标签 FAIL 补 PASS）按 §4.1 Metrics 段核对。
+
+**属于补充背景、不是原文主张的内容**：前置知识 ①–⑥ 中，harness 的一般定义、solver/evaluator 分工、TPR/TNR 与混淆矩阵、变异测试、Self-Harness/RRSI/AHE 的定位均为本笔记补充；③ 的 TPR/TNR 公式是按表注改写，原文没有公式；② 中「措辞、长度、呈现顺序」明确标为常见偏差，原文只写 "inherits the judging model's biases"；⑤ 的「变异测试」不是原文术语，原文只描述候选构造与官方测试的关系。原文自身的机制、数字、表格读数未改。
+
+**仍未确认/未改**：两个 pairwise 基准是否真的不挂 R 指令，原文没有单独说明（本笔记只按定义推断，已在方法 §1 标注）；原文没有编号公式，无法补 Eq (n)；Table 9 最后一行 89 个派生候选的构成按 Table 7 复算（trunc 33 + linedrop 32 + C1 12 + C2 13 + C3 7 + C4 7 + C5 29 = 133，官方拒绝 89），但 Table 9 本身没有再拆分这 89 个。方法节现为 145 行（含符号表、前置知识、8 个小节与延伸阅读），`doc_lint.py` 0 问题。
+
+### 2026-11-28 独立审计（方法自足复核，第二轮）
+
+- **基准**：`/tmp/opencode/pdfs/2611.13336-v1-veritas.pdf`，31 页，sha256 `0d4725a6ae556b0aaea13002e72fe6c1ae26766284aff55b19776171f81c388c`（与首轮一致）。逐页读 §3.1–§3.4、§4.1、§4.5、A.1–A.3、B.1–B.3、C.1、D.2/D.4、E.1–E.2；κ 公式与 Table 9（p20）用文本层逐符号/逐行核对。
+- **修正（2 项）**：
+  1. 「问题」段的设定原写 harness「看不到任何候选」。这与 Table 1 的 pairwise 例外冲突：LLMBar/JudgeBench 没有环境（$E_0=E_f=\\varnothing$），候选就是两个 response，harness 写 verifier 时能看到它们。已补上例外，并保留「四个执行类基准上」的限定。
+  2. Table 9 段原写「同一批 certified 候选」，实际只覆盖 33 个 oracle、33 个 no-op 与 89 个被官方测试拒绝的派生候选（共 155 个），不是全部 189 个 certified 候选。已改为「certified 候选按类型拆开（覆盖……）」。
+- **确认无误**：κ 公式（p6，无编号）与 $\\kappa^{*}$ 的「缺失 verdict 按与标签相反补」；TPR/TNR 定义；Table 9 表注只对最后一行说明 89 个派生候选的分母，前两行是 33 个 oracle / 33 个 no-op；Algorithm 1（p15）与 Table 6 的三阶段接受规则；Table 2/3/4/5 数字；9/12 的机制迁移；pi 的 0.671、67/189、$\\kappa^{*}=0.048$；Table 8 的官方 verifier 缺陷数。未改结果数字。
+- **仍无法确认**：两个 pairwise 基准是否挂 R；Table 9 的 89 个派生候选未再按子类拆分（TRUNC/LINEDROP/C1–C5 的逐项 TNR 未给）。
+- **Lint**：`doc_lint.py` 通过（2 个公式块、74 个行内公式，0 问题）。
+
+## 2026-11-29 第三轮独立审计
+
+- **基准**：`/tmp/opencode/pdfs/2611.13336-v1-veritas.pdf`，31 页，876,989 B，sha256 `0d4725a6ae556b0aaea13002e72fe6c1ae26766284aff55b19776171f81c388c`。本轮重新抽取 §3.1–§3.4、§4.1–§4.5、附录 A.1/A.3/B.1/B.2/C.1 与 Algorithm 1 的文本，逐条核对当前 `note.md`。
+- **确认**：κ 公式（$p_e=p_Vp_L+(1-p_V)(1-p_L)$）与 κ* 的「缺失 verdict 按与标签相反补齐」逐字一致；TPR/TNR 的分子分母与 Table 9 表注（p20）一致：第一行 33 个 oracle 候选、第二行 33 个 no-op 候选、第三行 89 个被官方测试拒绝的派生候选（trunc/linedrop + C1–C5）；Algorithm 1 的三阶段接受规则与 Table 6 的 4 个接受轮一致；Table 2/3/4/8/9 的数字逐格核对无误；§7 的 89/58、140/138、33、39 个任务口径与 G1–G5 覆盖范围（G3/G5 只在 τ² 与 SWE）一致。
+- **修正**：
+  1. **oracle TPR 的覆盖范围**：`note.md` 的「生成的 verifier 偏严」与「交付比判断更能拉动 κ*」两处原写「七个 plain harness 与 Veritas 的 oracle TPR 都低于 0.5」而未限定基准。Table 9 是 **Terminal-Bench（33 tasks）** 上的读数，论文 §4.5/§5 也把「主要错在拒绝正确解」限定在 Terminal-Bench；已在这两处补「Terminal-Bench / 33 个 oracle 候选（Table 9）」，并把因果句限定为「在这套候选上」。
+- **未修/仍无法确认**：pi 的 judged-subset 0.671 仍无法从表格复核（论文只给 pi 一个数，未给其他 harness 的 judged-subset κ）；Table 5 的 τ² 缺报原因按原文 47 个 banking 任务未交付，属于「未测量」。
+- **覆盖度**：A（表/数字）复核 Table 2/3/4/8/9；B（机制）复核 κ/κ*、TPR/TNR、五道 gate 与候选构造；C（引用）复核 Eq/Table 页码；D（措辞）复核「缺失 verdict 计错」与「不把官方 verdict 当 ground truth」；E（图）本轮未重测 Figure 1；F（读图）未重做；G（遗漏）复核前置知识六条与 §7 的候选/评分候选区分；H（一致性）复核 TPR 的两个出现处；I（方法自足）复核符号表与 TPR/TNR 公式补写。

@@ -276,3 +276,65 @@ Table 1 是全文信息密度最高的一张表（K2 → K3；原文共 22 行�
 - 集群调度：1M 上下文下一次命中与一次 miss 差几个数量级，所以**按前缀缓存亲和性路由**（把会话路由到持有其缓存的集群）；用一致性哈希把每个会话绑到「主 + 备」两个集群，主故障时备重新 prefill，且备份分配在集群间均匀分散，单集群故障影响有界。再加**按预算的准入控制**：给不同请求类别各自的资源预算，避免长上下文突发把短请求的 TTFT 拖垮。
 
 ---
+
+## 2026-11-28 方法自足与公式复核
+
+**基准**：arXiv:2607.24653v2，PDF 47 页，sha256 `1a21e4d15de52eb0d4cf09cdbffc6248c497ba6897572cc5574af237c13da51d`（本次重新计算一致）。核对方式：pymupdf 取文本后用 150 dpi 渲染页 p4、p5、p6、p7、p8、p9、p14 逐式对照；附录 B（p43）与附录 D（p45）用文本抽取单独核对（Eq 18/19、`B=1000` 与 bin 宽误差）。
+
+**核对的公式与页码**：
+
+- Eq 1（p4，KDA 递推）、Eq 2（p4，q/k/v/β/z 参数化）、Eq 3（p4，块内累计衰减）、Eq 4（p4，分块 inter/intra 分解）、Eq 5（p5，有界 log-decay）、Eq 6（p5，KDA 全秩输出门）、Eq 7（p5，Gated MLA 输出门）、Eq 8/9（p6，AttnRes 来源与权重）、Eq 10（p6，Block AttnRes 的 value 矩阵）、Eq 11（p7，LatentMoE 聚合）、Eq 12（p7，SiTU-GLU）、Eq 13（p8，Top-k 路由）、Eq 14（p9，QB 更新）、Eq 15（p14，MOPD 奖励）、Eq 16（p14，LK 损失）。
+- 附录：Eq 18/19（p43，SiTU 的一阶展开与输出上界）、附录 D 的 `B=1000` 与 bin 宽误差（p45）。
+
+**新增的前置知识**（均在「方法」节标「本笔记补充（前置）」）：
+
+1. delta rule 与 KDA 的递推对比（DeltaNet 无衰减、GDN 每头标量、KDA 逐通道），并说明逐通道衰减的代价。
+2. 分块与 UT/WY 变换的直觉：块间递推、块内把 rank-1 修正累积成 `I-WK^T`，对应 Eq 3/4。
+3. 标准 MLA 的 KV 低秩压缩（缓存 `c_t` 与解耦 RoPE key、MQA 式共享、上投影重建）；K3 全 NoPE 只缓存 `c_t`。
+4. Muon 的动量 + Newton–Schulz 正交化，包括 NS 迭代的固定系数。
+5. MoE 的 Top-k 路由与「偏置只进选择、不进权重」的无辅助损失均衡，以及 DeepSeek-V3 式 sign 更新与 QB 的关系。
+
+**修正**：
+
+- 符号表原把 `S_t`、q/k/v 维度、`β_t`、`z_t^h`、`w_l`、`p_i` 的归一化多处写成「原文未定义」；原文 §2.1.1、§2.3.3 实际都有定义，已改为原文定义或「原文未给数值/形状」。
+- 原文 §4.1.3 明确定义 MOPD 的 `d` 为领域、`e` 为推理档位；旧笔记写「原文未明确定义」有误，已改正，并按 Eq 15 说明 `d` 只出现在教师侧、学生只条件在 `e` 上。
+- 旧笔记 Gated MLA 段只写「只缓存 `c_t`」，未区分标准 MLA 的 RoPE key 与 K3 的 NoPE；已补清「标准 MLA 缓存 `c_t` + 解耦 RoPE key，K3 全 NoPE 故只缓存 `c_t`」。
+- 补齐原文有、旧笔记漏掉的公式：Eq 3、Eq 4、Eq 6、Eq 7、Eq 8、Eq 10、Eq 13、Eq 16（Eq 2 以行内形式补入，未单列公式块）。
+- 分块记号按渲染页统一为下标 `[t]`：`X_[t]`、`γ^{i→j}_{[t]}`、`Γ^{1→C}_{[t]}`（本轮初稿曾用上标）。
+- 删除「K2/K2.5 的老配方」「Kimi Linear 时代」这类必须先读前作的表述，改为就地解释；跨篇链接只留在节末「延伸阅读」，不作为理解公式的前提。
+- 符号表补充 `W_g`（注意力门与 SiTU 门同名不同矩阵）、`W_c`、`n_h/d_h`、`W_o/W_{KR}/W_{UK}/W_{UV}`、`λ/τ/σ/ℓ_0/b_0`、`W_{E3}/L_LK` 等。
+
+**属于补充背景而非 K3 原文**：UT/WY 的 `I-WK^T` 累积形式、GDN 的标量衰减、MLA 的上投影细节、Muon 的 NS 系数、DeepSeek-V3 的 sign 更新式；对上述背景，K3 原文只给 Eq 1/3/4 的形式与 §2.1.2、§2.5、§2.3.3 的结论性描述；K3 自身的 Eq 2/5 等已在正文核对。前置③的 `k_t^R=W_{KR}x_t` 是标准 MLA 的写法，K3 因 NoPE 不使用。
+
+**未改动**：「主要结果」「边界与局限」的事实与数字未改；来源信息表的阅读日期保持 `2026-11-05`。修改后 `python3 -I skills/summarize-paper-methods/scripts/doc_lint.py notes/papers/2607.24653-v2-kimi-k3/note.md` 通过（无问题）。
+
+## 2026-11-28 独立公式与前置知识审计（复核对前一节）
+
+- **基准**：`/tmp/opencode/pdfs/2607.24653-v2-kimi-k3.pdf`，47 页，sha256 `1a21e4d15de52eb0…`（与上节一致）。逐页读 p4–p9（Eq 1–14）、p14（Eq 15–16）、p43（Eq 18–19）；分块状态式另取 Kimi Linear arXiv:2510.26692v2 Eq (8) 原文核对。
+- **公式确认**：Eq 1 的 $\tilde o_t=S_t^\top q_t$、Eq 2 的 q/k L2Norm 与 v 只过 Swish、Eq 3 的 $\Gamma^{1\to C}$、Eq 4 的 Tril/$\tilde V=U-WS$、Eq 5 的 $g_{\min}=-5$、Eq 6/7 的输出门、Eq 8–10 的 $k_i=v_i$、softmax 分母、$b_n^{i-1}$、Eq 11–12 的 RMSNorm/SiTU-GLU、Eq 13 的 $p$ 只在选中集归一化、Eq 14 的 $-\operatorname{quantile}_{1-k/n}$、Eq 15 的 $(d,e)$ 教师/仅 $e$ 学生、Eq 16 的 $\min(p,q)$ 均一致。
+- **修正**：
+  1. **前置知识②的块末状态式**：原写 $\Gamma$，但同一段前文把它定义为 $\Gamma^{1\to C}$；Kimi Linear Eq (8) 实际用 $\Gamma^{i\to C}$（第 $i$ 行是 $\gamma^{i\to C}$）。已改为 $\Gamma^{i\to C}_{[t]}$ 并注明与 K3 Eq 3 的 $\Gamma^{1\to C}$ 不是同一个矩阵。
+  2. **AttnRes 归属**：原文 [58] 是 Kimi Team 的前作 *Attention Residuals*（2026 预印本），§2.2 与 §5.4.2 均标 [58]；note 原把它写成 K3 的三项架构改造之一而未标前作。已在 §2.2 开头加「归属」段，并在核心结论、§2.4、关系节补标。
+  3. **Per-Head Muon**：原文把 per-head 变体标注为 [112, 147]（[147] 即 GLM-5）；已在 §2.5 与前置④注明不是 K3 首创。
+  4. **LatentMoE 本体**来自 [32]；已在 §3 开头注明 RMSNorm/SiTU-GLU/QB 才是 K3 的补丁。
+  5. 93 层分块改为「7 个满块 ×12 层 + 末块 9 层」；前置①「K3 §2.1.1 只给 Eq 1」改为 Eq 1–2；②「只引用 Eq 3/4」改为「给出 Eq 3/4、UT 推导交给 Kimi Linear」；前置③ MLA 的 $k^R$ 补上 $\mathrm{RoPE}$。
+- **仍无法确认**：$R_{\max}$、部分 rollout 的 $\lambda/\tau/\sigma/\ell_0/b_0$ 数值；Block AttnRes 是否完全来自 [58]（§2.2 首次提到 AttnRes 时引 [58]，Block 小节标题本身未再引，§5.4.2 把 Block AttnRes 标 [58]；本笔记按后者标注）。
+- **doc_lint**：`python3 -I skills/summarize-paper-methods/scripts/doc_lint.py notes/papers/2607.24653-v2-kimi-k3/note.md` → 无问题（15 个公式块，221 个行内公式）。
+
+## 2026-11-29 第三轮独立审计
+
+**基准**：`/tmp/opencode/pdfs/2607.24653-v2-kimi-k3.pdf`，47 页，sha256 `1a21e4d15de52eb0d4cf09cdbffc6248c497ba6897572cc5574af237c13da51d`。本轮按 PDF 文本层核对 Eq (1)–(16)（p4–14）、Table 1（p11）、Table 2 的 14 行（p27）、Figure 7（p11）与 QB 直方图（p44–45）；Figure 7 回 220 dpi 渲染页确认「有星形数据点、纵轴无刻度值」；未运行代码、未复现。
+
+**确认**：
+
+- Eq (1) 的 $\tilde o_t=S_t^\top q_t$、Eq (2) 的 q/k L2Norm 与 v 只过 Swish、Eq (3) 的 $\Gamma^{1\to C}$、Eq (4) 的 Tril 与 $\tilde V=U-WS$、Eq (5) 的 $g_{\min}=-5$、Eq (6)/(7) 的输出门、Eq (8)–(10) 的 AttnRes、Eq (11)–(12) 的 Stable LatentMoE、Eq (13)–(14) 的 QB、Eq (15) 的 MOPD、Eq (16) 的 LK 均一致。
+- Table 1（p11）的 2.78T/104.2B/93/96/160K/896/16/69+24 等与原文一致；Table 2（p27）照录的 14 行逐格一致；Table 2 共 44 个数据行。
+- KDA/UT/MLA/Muon/MoE 的前置知识：delta rule 与 GDN/KDA 的 $\alpha$ 维度、Kimi Linear 的 UT 推导、MLA 的 $c_t/k_t^R$ 缓存、Muon 的 NS 系数与 5 步、sigmoid Top-k 与 sign 更新均正确。
+- Figure 7（p11）确有星形数据点，纵轴只有 "Validation Loss" 无数值刻度，拟合参数未给。
+
+**修正**：
+
+1. 符号表补 $x_t,\tilde o_t,y_t$；Eq 2 的 $W_q^h,W_k^h,W_v^h,W_\beta^h,W_\alpha^\downarrow,W_\alpha^\uparrow,b_\alpha^h$；AttnRes 的 $f_i,\alpha_{i\to l},h_1,\mathcal B_n,S$；$U_{[t]}/W_{[t]}/\tilde V_{[t]}$ 与 $k_i/v_i$ 的维度；路由原始分数 $s_i$、LatentMoE 输出 $y$ 与 Eq 14 的 $\hat b_j$（原表只有 $s_{:,j}$ 和 $b_j$）。
+2. 标出原文重名：Eq 10 的 $V$（AttnRes value 矩阵）与词表大小 $V$；Eq 16 的 $p,q$（target/draft 分布）与路由权重 $p_i$；$S=L/N$ 与 KDA 状态 $S_t$；MOPD 的领域 $d$ 与 hidden 维度 $d$。$p_i$ 已注明 Eq 13 写作 $p_{i,j}$。词表大小由 $V\approx10^5$ 改为 $V=160\mathrm K$（Table 1）。
+
+**仍无法确认**：$R_{\max}$、部分 rollout 的 $\lambda/\tau/\sigma/\ell_0/b_0$ 数值；Block AttnRes 是否完全来自 [58]（§2.2 首次提到时引 [58]，Block 小节标题未再引，本笔记按 §5.4.2 的 [58] 标注）；权重页仍不可达。`doc_lint` 无问题（独立公式块 15、行内公式 263）；站点渲染 `math 15/15`、`brokenImages 0`。

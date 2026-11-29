@@ -5,7 +5,7 @@
 ## 来源与版本
 
 - **标题**：CoworkOS: Scaling Agent Coworkers for Real-world Automation。
-- **作者/机构**：CoworkOS Team，40 位作者；共同一作 Jiajie Jin、Guanting Dong、Chengjun Pan；通讯作者 Tao Gui、Yutao Zhu、Zhicheng Dou（p.22 的 Author Contributions）。第一机构 Renmin University of China；其余为 Fudan University、Peking University、Shanghai Jiao Tong University、National University of Singapore、East China Normal University。
+- **作者/机构**：CoworkOS Team，40 位作者；共同一作 Jiajie Jin、Guanting Dong、Chengjun Pan；通讯作者共 8 位（p.22 标 †）：Tao Gui、Yutao Zhu、Yu-Gang Jiang、See-Kiong Ng、Yang Zhang、Tat-Seng Chua、Ji-Rong Wen、Zhicheng Dou。第一机构 Renmin University of China；其余为 Fudan University、Peking University、Shanghai Jiao Tong University、National University of Singapore、East China Normal University。
 - **来源**：arXiv:2611.03178v1，[abs](https://arxiv.org/abs/2611.03178v1) / [HTML](https://arxiv.org/html/2611.03178v1)。
 - **版本与日期**：v1，2026-11-02 提交；34 页（含附录）；许可 CC BY-NC-SA 4.0（abs 页 view license 指向 by-nc-sa/4.0）。
 - **项目页 / 代码**：[coworkos-ai.github.io](https://coworkos-ai.github.io/)（2026-11-04 复核可达，HTTP 200）；[github.com/RUC-NLPIR/CoworkOS](https://github.com/RUC-NLPIR/CoworkOS)（MIT，2026-11-03 创建，2026-11-04 查询时 112 stars；仓库顶层含 `src/`、`desktop/`、`web/`、`e2e/`、`test/`，`package.json` 的开发依赖含 `electron ^41.10.7`）。本次只核到存在性与目录结构，未验证其与论文实验的可复现性对应。
@@ -184,3 +184,67 @@
 - 原「六、原文自身的表述张力」整节（7 条）；
 - 原「七、局限与待确认」完整版（作者承认 + 读者判断，含仓库复现性）；
 - 原「八、与本仓库其他条目的关系」中的完整表述与 `docs/rsi-methods.md` 一条。
+
+## 2026-11-28 方法自足与公式复核
+
+**基准**：arXiv:2611.03178v1，`/tmp/opencode/pdfs/2611.03178-v1-coworkos.pdf`，34 页，26,956,587 B，sha256 `0db3eb94695af5b2bd6c6da600691091202d5e0df79d850ca734f2a85493cf15`（与 2026-11-04 记录一致，版本未变）。
+
+**核对的公式与页码**（逐条对照 PDF 抽取文本，不靠记忆）：
+
+| 公式 | 内容 | 位置 | 本轮处理 |
+| --- | --- | --- | --- |
+| Eq (1) | $T=(g,E,A,V,B)$ | p.4 §2.1 | 新增 |
+| Eq (2) | $s_{k+1}=F_E(s_k,a_k,u_k,\epsilon_k)$；$o_{k+1}=O_E(s_{k+1},a_k)$ | p.5 §2.1 | 新增 |
+| Eq (3) | $a_t^{\mathrm{M}}\sim\pi_{\mathrm{M}}(\cdot\mid g,h_t^{\mathrm{M}},\mathcal{F}_t)$ | p.7 §3.1.1 | 原样，核对无误 |
+| Eq (4) | $c_{i,0}=\Phi_{\mathrm{S}}(d_i,b(h_{t_i}^{\mathrm{M}}),\Gamma_i,\mathcal{S}_i)$ | p.7 §3.1.1 | 原样，核对无误 |
+| Eq (5) | $\xi_{k+1}=F_{\mathrm{C}}(\xi_k,e_{k+1})$ | p.8 §3.1.1 | 原样，核对无误 |
+| Eq (6) | $G_t=(V_t,E_t^{\mathrm{hier}}\cup E_t^{\mathrm{peer}})$ | p.8 §3.1.2 | 新增 |
+| Eq (7) | $\operatorname{Commit}(r,u,\hat v,\alpha)$ 两分支，接受分支为 $(\iota,\kappa,T_\kappa(x,u,\alpha),v+1)$ | p.9 §3.2.1 | 原样，核对无误（条件 $\hat v=v$ / $\hat v\neq v$、修订号 $v+1$ 一致） |
+| Eq (8) | $c^{a}_{t,\mathrm{app}}=\Phi_\kappa(r_t,s_t,\Delta^{\neg a}_{v_a:v_t})$ | p.10 §3.2.2 | 新增 |
+| Eq (9) | $c_k=\Phi(g,h_k,z_k)$，$\operatorname{tokens}(c_k)\le L$ | p.13 §3.3.3 | 原样，核对无误 |
+| Eq (10) | $c^{\mathrm{M}}_{t,\mathrm{task}}=\Phi_{\mathrm{ctx}}(m_T,\rho_T(t),d_T(t))\oplus h^{\mathrm{M}}_{t,\mathrm{recent}}$ | p.13–14 §3.3.3 | 原样，核对无误（$\oplus$ 只接近期历史；显式 reset 时该项为空） |
+
+方法节公式块从 6 个增至 10 个（`doc_lint.py` 报 10 个独立公式块、126 个行内公式）。
+
+**新增的前置知识**（`### 前置知识：读懂本节所需的背景`，9 条，均标「本笔记补充（前置）」）：agent harness 与「OS」的类比边界；Task/Run/session/进程四级与三种恢复粒度；compaction；事件驱动持久状态与 queue/lease/ack；乐观并发控制；语义记忆/情节记录/产物三者的分工；RSI 在本篇指模型后训练而非 harness 自演化；τ³-Banking 与 AutomationBench 的评测切片（97 题、200 步、1,800/2,400 秒、pass rate；v1.0.6 + PR #13、all-pass rate，均出自 A.1 p.26）；DSH 只是 Table 1 基线、原文未描述其内部结构。
+
+**修正项**：
+
+1. **「记忆与产物版本绑定」的表述收窄**（`与其他工作的关系` 的 00206 条）：原文的记忆是 `memory.md` 文本（§3.3.3 p.13），没有与资源修订号做成同一数据结构；真正的连接是资源引用 + 修订号（Eq 7）与「自上次确认以来他人的改动」（Eq 8）。原句会让人以为记忆条目本身被版本化，已改。
+2. **「证据合同」的计数**：原文返回贡献是三项 $(y_i,P_i,\sigma_i)$，派发侧是目标/约束/能力/证据形式四项；原句「这四样合起来」把两侧混算，已改为「派发写清四要素、返回只交三样」。
+3. **方法节新增口径说明**：三层结构是 §3.1.1 的设计选择，原文**没有组件消融**（全文检索 `ablation` 0 命中），Table 1 比较的是四个完整 harness；并就地给出 τ³-Banking（49.48 vs 55.67）与 AutomationBench（51.83 vs 53.50）低于 DSH 的对照，避免把「分层架构」读成「性能结论」。
+4. **状态管理补齐原文机制**：supervisor 重新唤起缺席的 Main、恢复后先查进程/产物/应用状态、Task 完成判定（活跃 Job/委派、未投递反馈、未答请求、唤醒条件 + 回复已结束）、Subagent 轨迹压缩与「摘要失败保留旧历史」、会话内目标与独立后台目标各自的 Task/Main。
+5. **通信路径补一条边界**：发给已终止 Subagent 的消息会被拒绝或标为未投递；peer 通道在同一 Task/Run 内。
+6. **数据流加入并行输入**：人直接编辑与外部进程变化走 Eq (2) 的 $u_k$、$\epsilon_k$，不经对话，而是进入下一次观察或 Eq (8) 的增量——这是「状态必须在模型之外」的直接理由。
+7. **符号表补齐与消歧**：新增 $E,A,V,B$、$s_k,u_k,\epsilon_k$、$F_E,O_E,o_k$、$t_i$、$\tau_i$、$G_t,V_t,E^{\mathrm{hier}},E^{\mathrm{peer}}$、$r_t,v_t,v_a,s_t,\Delta,\Phi_\kappa,c^a_{t,\mathrm{app}}$、$h_k$；标明 $u$ 与 $u_k$、$s_t$ 与 $s_k$、$r_i$ 与 $r$、$V_t$ 与 $V$ 四组同名不同义。
+8. **「明显低于」改为给出数值**（`与其他工作的关系` 的 00221 条）：τ³ 的差是 6.19 分，AutomationBench 只差 1.67 分，同用「明显」不准确；改为直接写两组对照值。
+
+**属于补充背景、不见于原文的内容**：前置 9 条中除 τ³/AutomationBench 参数、RSI 角色、DSH 定位有原文依据外，「harness 的通用职责」「queue/lease/ack 的作用」「乐观并发控制的直觉」「三种记忆的分工」「Task/Run/session 的释义」都是本笔记为自足性写的通用背景；原文只给出对应机制，不给这些定义。Eq (1)(2)(6)(8) 是原文公式，不是新增推导。
+
+**仍无法确认的点**：
+
+- 原文没有报告 Job 唤醒成功率、断点恢复时延、误唤醒率、上下文重建的 token 节省；`latency`、`failure rate`、`ablation` 在全文 0 命中，`success rate` 唯一一处出现在 A.2 对游戏评测的口径说明。因此「长任务恢复是否实测」的答案是**没有定量实测**，只能按设计描述。
+- §4.3 各轮之间是否改过 harness 代码，原文没有说明；可确认的是每轮改的是数据配方、起点、epoch、采样倍数、步数与模型权重（A.3 p.32、Figure 8 图注 p.21），所以本笔记写「原文没有报告对 harness 的改动」，不写「没有改」。
+- 前置里「session = 某 agent 在一个 Run 里的消息轨迹」依据是 Figure 4a 的路径 `sessions/<agentId>/<runId>.jsonl`；原文正文未给 session 的定义。
+
+### 2026-11-28 独立审计（方法自足复核，第二轮）
+
+- **基准**：`/tmp/opencode/pdfs/2611.03178-v1-coworkos.pdf`，34 页，sha256 `0db3eb94695af5b2bd6c6da600691091202d5e0df79d850ca734f2a85493cf15`（与首轮一致）。逐页读 §2.1–§3.3、§4.1、Table 1（p15）、A.1–A.2；Eq (1)–(10) 逐符号对文本层；RSI 只核对 §4.3 正文与 Figure 7/8 的数字，未逐行读 A.3 的训练记录表。
+- **修正（4 项）**：
+  1. 前置 ② 原写「原文未给这四个词下定义」，但 §3.3 给 Run 一句定义（"A Run records one concrete execution within the Task"，p12）。已改为「只给 Run 定义，Task/session/进程未给正式定义」。
+  2. 数据流第 4 步原写「任何写操作都过 Commit」，过宽：§3.2.1 的 $\\operatorname{Commit}$ 只针对 platform-managed resource；§3.2.3 直接控制外部软件的 MCP 集成保留应用自己的保存与并发语义。已限定为「平台管理的资源上」，Eq (7) 段同样限定。
+  3. 符号表 $L$ 原写「实验设置为 256K 上下文」，容易被读成 $L=256K$；已改为「实验模型上下文窗口为 256K，$L$ 本身未单独给出」。
+  4. 前置 ⑥ 的「情节记录」是本笔记术语，原文只用 `task_events.jsonl` / `sessions/*.jsonl` 的事件流、没有用 episodic memory 一词；已注明。
+- **确认无误**：Eq (1)–(10) 的符号与条件；§3.3 的 Job/监控源/检查点/唤醒/完成判定；Table 1 的 48 个分数；四域均值 62.79/61.06/58.37/52.62 与 11 个百分制基准均值 59.83/58.27；RSI 33.19→42.95 与 JobBench 例外。未改结果数字。
+- **仍无法确认**：$L$ 的具体数值；§4.3 各轮之间是否改过 harness（原文未说明）；长任务恢复没有成功率/时延等定量实测。
+- **Lint**：`doc_lint.py` 通过（10 个公式块、127 个行内公式，0 问题）。
+
+## 2026-11-29 第三轮独立审计
+
+- **基准**：`/tmp/opencode/pdfs/2611.03178-v1-coworkos.pdf`，34 页，26,956,587 B，sha256 `0db3eb94695af5b2bd6c6da600691091202d5e0df79d850ca734f2a85493cf15`（与首轮记录一致）。本轮不采信 2026-11-28 的两份记录，重新抽取 §2.1、§3.1–§3.3、§4.3、A.1、A.3 的文本核对当前 `note.md`。
+- **确认**：Eq (1)–(10) 与原文逐符号一致（Eq (1) p4、Eq (2) p5、Eq (3)(4) p7、Eq (5)(6) p8、Eq (7) p9、Eq (8) p10、Eq (9)(10) p13–14）；Table 1 的 48 个分数、四域均值 62.79/61.06/58.37/52.62、11 个百分制基准均值 59.83/58.27、RSI 33.19→42.95 与 JobBench 例外均按表内数值复算吻合；RSI 的「改模型而不是改 harness」与 §4.3.1–4.3.2 一致。
+- **修正**：
+  1. **通讯作者**：原文 p.22 标 † 的通讯作者共 8 位（Tao Gui、Yutao Zhu、Yu-Gang Jiang、See-Kiong Ng、Yang Zhang、Tat-Seng Chua、Ji-Rong Wen、Zhicheng Dou），note 原只列 3 位；已改为「通讯作者包括 Tao Gui、Yutao Zhu、Zhicheng Dou 等 8 位（p.22 标 †）」。
+  2. **符号表补 $T$**：原文 Eq (1) 的左侧 $T=(g,E,A,V,B)$ 此前只在公式里出现，表内没有定义；已补一行，并把 $\tau$ 与 $V(\tau)=1$ 的读法一并写进该行。
+- **未修/仍无法确认**：$L$ 的具体数值；§4.3 各轮之间是否改过 harness（原文未说明）；长任务恢复没有成功率、恢复时延或误唤醒率的定量实测。与上一轮结论一致。
+- **覆盖度**：A（表/数字）复核 Table 1 与 RSI 均值；B（机制）复核 Eq (1)–(10) 与 §3.1–§3.3；C（引用/页码）复核公式页码与 Table 1 p15；D（措辞）复核「RSI 不是 harness 改自己」与 Eq (7) 的平台资源限定；E（图表）本轮未重测 Figure 2/7/8；F（读图）未重做；G（遗漏）复核前置知识与状态管理；H（一致性）复核符号表同名异义标注；I（方法自足）复核前置知识与 Eq (1)(2)(6)(8) 的补写。

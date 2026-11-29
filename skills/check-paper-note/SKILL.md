@@ -59,6 +59,8 @@ CHROME=$(ls -d ~/.cache/ms-playwright/chromium-*/chrome-linux64/chrome | sort -V
 
 笔记会自动进入静态笔记库：改完 note.md/README 后跑 `python3 site/build.py --out _site`（校验 README 双向映射、图片/链接存在性；公式/Mermaid 围栏计数已记录，供渲染检查对照），用 `python3 -m http.server 8000 --directory _site` 预览。本地链接用相对 note.md 的路径，不要根绝对路径；图片放在本篇 `assets/` 下，其余仓库文件会转到 GitHub。构建只写本地 `_site`，**要上线必须 commit/push**，Actions 会在 `notes/`、`docs/`、`site/`、`README.md` 或 workflow 变化时构建部署；已 push 时按 read-paper-blog 的线上复查步骤核对实际 URL，不要只测本地 `_site`。当前只为汇总生成 PDF，不生成单篇笔记 PDF；用户明确要求时再说明需另行扩展。
 
+**I. 方法自足（2026-11-28 起）**：把方法节当成一篇独立讲义复核，而不是只核对数字。① 列出方法节直接调用、但本节没有定义的前作/外部机制（典型：KDA/UT 之于 Kimi Linear，MLA 之于 DeepSeek-V2，Muon/Newton–Schulz，GRPO，DSA，harness/RSI 循环）；② 逐条确认笔记在符号表后给了「前置知识」，含定义、关键公式与一句话直觉，且跨篇链接只作延伸阅读、不是理解前提；③ 确认前作机制与本篇贡献没有混写（「沿用 X」必须就地解释 X）；④ 方法节引用的原文编号公式逐条回渲染页核对，原文方法部分有而笔记漏掉的关键公式要么补上并标 Eq 号，要么在正文说明省略原因；⑤ 公式里出现但符号表没有的符号补齐，原文未定义的标「原文未定义；按上下文理解为……」。**这一项与 A–H 独立**：数字全对但读者必须另读三篇论文才能看懂方法，仍判不通过。修复时优先补前置知识与缺失公式，不重写结果节；新增内容标「本笔记补充（前置）」并注明来源（原文小节或前作），不得虚构。
+
 ## 读图的像素测量
 
 关键图表读数（双轴、多系列、对数轴）用像素测量定论：

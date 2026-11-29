@@ -248,3 +248,90 @@ Figure 3 是 H800 上实际部署的每百万 token 成本，按 token 位置画
 - **RL 稳定**：KL 无偏、负样本按策略漂移 mask、MoE 路由与采样 mask 强制对齐。
 - **Agent 数据**：搜索靠「标准答案对 + 候选全错」筛，代码靠 F2P/P2F 筛，通用靠 verifier 筛；只留 pass@100 非零。
 - **结果**：reasoning 接近 GPT-5，agentic 明显拉近；Speciale 靠更多 token 拿竞赛金牌；成本在 128K decode 上约省 8.5 倍。
+
+## 2026-11-28 方法自足与公式复核
+
+**基准**：arXiv v1，23 页，sha256 `2bec0671778769c159ec389412727d1f3d4889fe1c71564b61edaa24705bd17b`（`/tmp/opencode/pdfs/2512.02556-v1-deepseek-v3.2.pdf`）。
+
+**核对范围与页码**（逐页文本层 + 渲染页，不用记忆）：
+
+- p3：§2.1 Eq (1)（indexer 打分）与 Eq (2)（top-k 后的注意力输出）；MQA 实例化的 kernel 理由；§2.1.1 数据分布对齐。
+- p4：Eq (3)（warm-up 全序列 KL）与 Eq (4)（稀疏阶段限制在 $\mathcal{S}_{t}$ 的 KL）；$p_{t,:}\in\mathbb{R}^{t}$ 的构造（先跨头求和，再沿序列 L1 归一化）；indexer detach；两阶段步数、条数、lr、$k=2048$。
+- p5：§2.2 parity 评测对象是 V3.2-Exp；§2.3 的 $O(L^{2})\to O(Lk)$ 与「indexer 仍是 $O(L^{2})$」；短 prefill 的 masked MHA；§3 专家蒸馏六域与混合 RL 奖励。
+- p6：专家蒸馏的 thinking / non-thinking 数据来源；V3.2 与 Speciale 的训练差异。
+- p7：Eq (5)（无 mask 的 GRPO 目标）、Eq (6)（重要性比）、$\hat{A}_{i,t}=R_i-\mathrm{mean}(\mathbf{R})$、Eq (7)（unbiased KL 估计器）；「不同域可用不同 KL 强度，数学可弱/不用」。
+- p8：Eq (8)（带 $M_{i,t}$ 的目标）、Eq (9)（mask 定义）；$\pi_{\mathrm{old}}$ 是推理框架返回的采样概率；Keep Routing 自 V3-0324 起；Keep Sampling Mask。
+- p9–p11：§3.2.1 上下文管理规则；§3.2.2 冷启动只靠 system prompt；§3.2.3 四类 agent 任务与 Table 1。
+- p20：附录 A / Figure 7，「V3.1-Terminus 训练与预填用 MHA、解码用 MQA」。
+- p22：附录 D 的竞赛评测预算（只用于确认方法节没有把它混进训练描述）。
+
+**新增的前置知识**（`note.md` 方法节「### 前置知识：读懂本节所需的背景」，均标「本笔记补充（前置）」）：
+
+1. MLA 的 KV 压缩：$\mathbf{c}_t^{KV}=W^{DKV}\mathbf{h}_t$、解耦 RoPE key $\mathbf{k}_t^{R}$、每头 key 的拼接与 value 上投影；V3 取值 $d_c=512$、$d_h=128$、$d_h^{R}=64$（来自前作，本篇未重述）。
+2. MLA 的 MHA / MQA 两种模式与互转（原文附录 A 有图，正文只给结论）。
+3. DeepSeekMoE 的 Top-k 路由：$s_{i,t}=\mathrm{Sigmoid}(\mathbf{u}_t^{\top}e_i)$、$N_s/N_r/K_r=1/256/8$（前作；原文 §3.1 的 Keep Routing 依赖它）。
+4. dense 与 token-level 稀疏的成本账：$\mathcal{O}(L^{2}n_hd_h)$ vs $\mathcal{O}(Lkn_hd_h)$，indexer 的 $\mathcal{O}(L^{2}H^{I}d^{I})$；按头展开的写法是补充推导，原文只给 $O(L^{2})\to O(Lk)$。
+5. GRPO 的组相对优势、PPO clip、KL 惩罚与重要性比（原文 Eq (5)–(7) 有完整定义，前置只做串讲）。
+6. 专家蒸馏 + 混合 RL 的基本流程（原文 §3 有，前置只做压缩）。
+
+**修正项**：
+
+1. **$p_{t,:}$ 的口径**：旧笔记写「主注意力沿序列 L1 归一化」，漏了**先对全部注意力头求和**这一步（p4 原文 "aggregate the main attention scores by summing across all attention heads. This sum is then L1-normalized along the sequence dimension"）。已在 Eq (3)–(4) 的逐项读法与符号表补齐。
+2. **Eq (5) 与 Eq (8) 的关系**：旧笔记只给 Eq (8) 并称其为「GRPO 目标」，未说明原文先给无 mask 的 Eq (5)（p7），Eq (8)（p8）只是在其 `min(...)` 后乘 $M_{i,t}$。已补一句并注明页码，避免把 mask 当成 GRPO 本身的一部分。
+3. **优势是否除标准差**：原文正文写 "normalizing the outcome reward within each group"，但式子是 $\hat{A}_{i,t}=R_i-\mathrm{mean}(\mathbf{R})$，只减均值、不除标准差（p7）。已在逐项读法里点明这处措辞与式子的张力，并说明 token 级优势来自序列级奖励。
+4. **$M_{i,t}$ 是序列级**：记号带 $t$，但 Eq (9) 的条件对 $t$ 无依赖（p8）；已写明「整条序列共享一个 0/1」，并补上「$\pi_{\mathrm{old}}$ 是推理框架返回的采样概率，故该 KL 同时覆盖 mini-batch 陈旧与训练/推理不一致」。
+5. **KL 估计器的内外权重**：Eq (7) 外层是 $\pi_\theta/\pi_{\mathrm{old}}$、内层是 $\pi_{\mathrm{ref}}/\pi_\theta$（p7）；旧笔记文字正确但未点明两层方向相反，已补「别写反」的提示，并把 K3 记作 $u-\log u-1$。
+6. **Eq (1) 的变量与维度**：原文给了 $\mathbf{h}_t,\mathbf{h}_s\in\mathbb{R}^{d}$、$\mathbf{q}^{I}_{t,j},\mathbf{k}^{I}_{s}\in\mathbb{R}^{d^{I}}$、$w^{I}_{t,j}\in\mathbb{R}$，但**没有给三者的投影式**；旧笔记的符号表把维度留「—」，现已按 p3 补维度并明确「原文未给投影式」。
+7. **indexer detach**：旧笔记已写对，本轮把「梯度只来自 $\mathcal{L}^{I}$、主模型只按语言建模损失」与「代价是无法获得选错导致输出变差的直接反馈」分开表述，避免把 detach 误读成两阶段都 detach 主模型。
+8. **DSA 与 V3.2-Exp 的关系**：旧「数据流」图把「DSA 继续预训练 → V3.2-Exp」画成串行产出，容易被读成 V3.2 就是 Exp。已按 p3/p5 改为「架构与 V3.2-Exp 相同 → 稀疏 base（parity 用 V3.2-Exp 评）→ 专家蒸馏 → 混合 RL」，并加一句说明；没有断言两者 base checkpoint 同一份。
+9. **冷启动的描述**：旧笔记写「把两类数据用不同 system prompt 拼起来」，原文是「不改数据，只设计 system prompt 让模型在 thinking 中调用工具」（p9–p10，Table 8，最多 20 次代码执行）。已改写并补页码。
+10. **符号表补齐**：新增 $j$、$L$、$d,d_h,d_h^{R},d_c$、$d^{I}$、$n_h$、$W^{DKV}/W^{UK}_i/W^{UV}_i/W^{KR}$、$\mathbf{k}_{t,i},\mathbf{v}_{t,i}$、$N_s,N_r,K_r$、$s_{i,t},e_i$；表注改为「V3 一列来自前作，不是本篇设置」。
+11. **结构性补充**：方法节末尾加「### 延伸阅读」，只列 V3 与 V4.1-Flash 笔记（写明「不是读懂本节的前提」）与原文脚注 2 的开源实现；原先散在正文里的「见 X 笔记」口气已消除。
+
+**哪些是补充背景而非原文**：前置知识里的 MLA 投影式与 V3 维度、MoE 的 affinity/gating 形式与 $N_s/N_r/K_r=1/256/8$、成本账的按头展开、GRPO 的一般配方，均非本篇原文内容，已逐条标注「本笔记补充（前置）」或注明来自前作；原文有简述的部分（MQA 的 kernel 理由、两阶段流程、混合 RL 动机）以原文页码为准。
+
+**仍无法确认**：
+
+- $\varepsilon$、$\beta$、$\delta$ 的具体取值：原文只说它们是超参（p7–p8），没有给数值；符号表继续留「—」。
+- indexer 的 $H^{I}$、$d^{I}$、FP8 的具体实现：原文只说「头数少、可 FP8」（p3），没有给数。
+- indexer 是每层一个还是全局共享：正文没有明说；Figure 2 画在单层注意力旁，只能按「每层随主注意力一起」理解，未写入正文为事实。
+- 「each key-value entry must be shared across multiple queries」中的 "multiple queries" 是否严格指同一 token 的多个 query head：按 MQA 模式与 Figure 7 读作「头间共享」，原文没有逐字展开。
+- V3.2 的 base checkpoint 是否就是 V3.2-Exp 的 checkpoint：原文只说「架构完全相同」与「后训练流水线相同」（p3、p5），没有写死同一份权重；笔记按此措辞，没有进一步断言。
+
+**机械检查**：`python3 -I skills/summarize-paper-methods/scripts/doc_lint.py note.md` 通过（0 问题）；方法节 196 行（含符号表、前置知识、6 个编号小节与延伸阅读）。
+
+
+## 2026-11-28 独立复核（第二轮，公式与前置知识）
+
+**范围**：方法节符号表、前置知识 1–6、Eq (1)–(9) 的全部 `math` 块，以及「主要结果/边界」的越界改动。对 p3–p4（DSA、Eq (1)–(4)）、p7–p8（GRPO、Eq (5)–(9)）、p20（附录 A / Figure 7）文本层复核。
+
+**确认无误**：Eq (1) 的 $I_{t,s}=\sum_j w^I_{t,j}\mathrm{ReLU}(\mathbf{q}^I_{t,j}\cdot\mathbf{k}^I_s)$、Eq (2) 的 top-k 条件、Eq (3)(4) 的 $\mathcal{L}^I$ 与 $p_{t,:}$ 构造（先跨头求和、再沿序列 L1 归一化）、Eq (5)–(7) 的 GRPO 目标/比率/无偏 KL、Eq (8)(9) 的 $M_{i,t}$ 条件（负优势且平均 log 比 $>\delta$，整条序列共享 0/1）均与原文一致；两阶段数据量 2.1B/943.7B 与 lr $10^{-3}$/$7.3\times10^{-6}$、$k=2048$ 一致；前置 1 的 MLA 公式与 V3 前作一致，前置 4 的按头复杂度展开已标明是本笔记补充。
+
+**修正**：
+
+1. **前置 5 与 §3 把「本篇的改动」窄化成 off-policy mask**。原文 §3.1 的稳定化不止 Eq (8)(9) 的 mask：Eq (7) 的无偏 KL 估计、Keep Routing、Keep Sampling Mask 都是对本篇目标的修改；Eq (7) 直接改的是 KL 项。已把前置 5 改为「off-policy mask（Eq (8)(9)）与无偏 KL 估计（Eq (7)）等稳定化手段」，并把 §3 的「不是在改目标函数」改为「Eq (8) 相对 Eq (5) 只是加 mask；另有 Eq (7) 等修正，但不是换 RL 算法」。
+2. **前置 5 的公式引用**：原文 Eq (5)–(6) 是老 GRPO 目标与比率，Eq (7) 是本篇的 KL 修正，不宜并称「老配方」；已把引用改为 Eq (5)–(6)，并注明 Eq (7) 是修正项。
+3. **MLA 归属**：MLA 出自 DeepSeek-V2，V3 §2.1 只是本篇引用的记法；前置 1 原写「前作 DeepSeek-V3」，已改为「MLA 出自 DeepSeek-V2，本篇按 V3 §2.1 的记法」，避免把 MLA 的提出算到 V3。
+
+**仍无法确认**：$\varepsilon,\beta,\delta$ 的具体取值；$H^I,d^I$ 与 FP8 实现；indexer 是否每层独立（原文未明说）；V3.2 与 V3.2-Exp 是否同一份 base checkpoint（原文只说架构与后训练流水线相同）。
+
+## 2026-11-29 第三轮独立审计
+
+**基准**：arXiv:2512.02556v1（23 页），PDF sha256 `2bec0671778769c159ec389412727d1f3d4889fe1c71564b61edaa24705bd17b`。重新打开 PDF，不复用前两轮结论。
+
+**范围**：Eq (1)–(9) 全部 `math` 块、符号表、前置知识、Table 1 / 2 / 3 / 4 的关键行、Figure 3 / 6 的读数、附录 A / D。
+
+**逐项核对**：
+
+- Eq (1)(2) p3：$I_{t,s}=\sum_j w^I_{t,j}\mathrm{ReLU}(\mathbf{q}^I_{t,j}\cdot\mathbf{k}^I_s)$、$\mathbf{u}_t=\mathrm{Attn}(\mathbf{h}_t,\{\mathbf{c}_s\mid I_{t,s}\in\mathrm{Top}\text{-}k(I_{t,:})\})$。
+- Eq (3)(4) p4：$p_{t,:}$ 的跨头求和 + L1 归一、$\mathcal{S}_t$、两阶段共用的 $\mathcal{L}^I$；1000×16×128K≈2.1B、15000×480×128K≈943.7B。
+- Eq (5)–(9) p7–8：GRPO 目标、$r_{i,t}$、$\hat A_{i,t}=R_i-\mathrm{mean}(\mathbf{R})$、K3 修正（外层 $\pi_\theta/\pi_{\mathrm{old}}$、内层 $\pi_{\mathrm{ref}}/\pi_\theta$）、$M_{i,t}$ 只在负优势 + 漂移 $>\delta$ 时置 0、KL 项不带 mask。
+- Table 1：24667+50275+4417+5908=85,267；1,827 环境 / 4,417 任务。
+- Table 2 / 3：19 行中 15 行开源最高；Speciale 8 项对 GPT-5 七胜一平（GPQA 85.7 平）、对 Gemini 4 胜 4 负；IMO 35/42、CMO 102/126、IOI 492/600、ICPC 10/12。
+- Figure 3：128K prefill 0.19 vs 0.66、decode 0.25 vs 2.14–2.16。
+- Figure 6：BrowseComp 51.4 / 67.6、Summary 60.2 约 364 步。
+- 附录 A：V3.1-Terminus 训练 / 预填用 MHA、解码用 MQA。附录 D：IOI 每题 500 候选、取 50 条最长 thinking；IMO/CMO generate-verify-refine。
+
+**修正**：未发现。
+
+**仍无法确认**：$\varepsilon,\beta,\delta$ 的具体取值；$H^I,d^I$ 与 FP8 实现；indexer 是否每层独立（原文未明说）；V3.2 与 V3.2-Exp 是否同一份 base checkpoint。

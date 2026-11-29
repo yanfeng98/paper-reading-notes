@@ -39,7 +39,7 @@
 
 这三项不是可选项，而是互相卡住的：不做 DSA，128K 上的训练与 rollout 成本撑不住；不做异步，长时程轨迹会让同步循环大部分时间在等最慢样本；不做蒸馏，几段 RL 依次优化后前面的能力会被挤掉。论文的组织也大致对应这条线：注意力在 §2，RL 与蒸馏在 §3，异步 agentic 循环与环境在 §4。
 
-**前提与背景**：DSA 直接沿用 DeepSeek-V3.2 的稀疏注意力（论文引 [9]），MLA 沿用 DeepSeek 系列 [24]。GLM-5 的增量是「在 MLA 上把 DSA 训起来 + 用 Muon Split 让 MLA 追平 GQA + 用共享参数 MTP 提高投机接受率」。读者若不了解 MLA 的 latent KV cache 与 DSA 的 lightning indexer，需要先补这两块——本文只在 §2.1 给了结论式描述。
+**前提与背景**：DSA 直接沿用 DeepSeek-V3.2 的稀疏注意力（论文引 [9]），MLA 沿用 DeepSeek 系列 [24]。GLM-5 的增量是「在 MLA 上把 DSA 训起来 + 用 Muon Split 让 MLA 追平 GQA + 用共享参数 MTP 提高投机接受率」。本文正文只在 §2.1 给了结论式描述；MLA、Muon、DSA 与 GRPO 这几块在方法节的「前置知识」里就地补齐，不需要另找资料。
 
 **问题侧还差一块**：全文没有 FLOPs、GPU 数或机时，所以「省了多少」只能从 token 预算与架构取舍间接读，无法核算绝对成本。
 
@@ -74,7 +74,7 @@ MLA 把 KV cache 压成 576 维 latent，显存比 GQA 省、长序列处理更�
 三个补丁各治一种错配：
 
 1. **TITO**：训练侧直接消费推理引擎产出的 token ID 与元数据，而不是把文本重新 tokenize。重 tokenize 会在空格／归一化／截断／特殊 token 边界上错位，动作与奖励的逐步对齐先坏掉，后面重要性采样再准也没用。
-2. **直接双边重要性采样**：异步下精确跟踪行为策略不可行（要存一串 checkpoint），于是直接用 rollout 时记录的 log-prob 当行为策略，并把门控区间外的 token **整段 mask 掉**（不是 PPO 式裁剪）。论文称这比 IcePop 更简单、更稳。
+2. **直接双边重要性采样**：异步下精确跟踪行为策略不可行（要存一串 checkpoint），于是直接用 rollout 时记录的 log-prob 当行为策略，并把门控区间外的 token 从梯度里整个 mask 掉（不是 PPO 式裁剪）。论文称这比 IcePop 更简单、更稳。
 3. **按版本丢弃**：记录每条轨迹跨过的模型版本序列，版本差超过阈值就丢；沙箱崩溃等环境失败样本剔除。
 
 另有一条与算法配套的系统侧做法：多轮 agent 的后续请求共享前缀，用一致性哈希把同一 rollout 的所有请求固定到同一 DP rank 保 KV cache 命中；rollout 用 FP8 + MTP 压长尾，prefill/decode 分离避免长前缀 prefill 打断 decode。
@@ -85,7 +85,7 @@ SFT → Reasoning RL → Agentic RL → General RL 顺序做，每段都在改�
 
 ### 一个走通的账
 
-token 预算：18T 通用 + 9T 代码／推理（4K）+ 1T（32K）+ 0.5T（128K）+ 0.05T（200K）= **28.55T**，与正文的 28.5T 一致；DSA 适配的 20B 若计入则为 28.57T（原文未说明是否含在 28.5T 内）。这笔账解释了「模型怎么变大而成本没爆」：参数从 355B 涨到 744B，激活只从 32B 涨到 40B，专家 160→256，层数还减少了。
+token 预算：18T 通用 + 9T 代码／推理（4K）+ 1T（32K）+ 0.5T（128K）+ 0.05T（200K）= **28.55T**，与正文的 28.5T 基本一致（正文取 28.5T，逐项相加为 28.55T）；DSA 适配的 20B 若计入则为 28.57T（原文未说明是否含在 28.5T 内）。这笔账解释了「模型怎么变大而成本没爆」：参数从 355B 涨到 744B，激活只从 32B 涨到 40B，专家 160→256，层数还减少了。
 
 ### 代价
 
@@ -101,34 +101,80 @@ token 预算：18T 通用 + 9T 代码／推理（4K）+ 1T（32K）+ 0.5T（128K
 | 符号 | 含义 | 取值／维度 |
 | --- | --- | --- |
 | $L$ | 上下文长度 | 用于 $O(L^{2})$ 的复杂度陈述 |
-| $\theta$ | 当前训练策略参数 | — |
-| $x$ | 一个 prompt | — |
-| $\mathcal{D}$ | prompt 分布 | — |
+| $\theta$ | 当前训练策略参数（训练引擎上正在更新的那份） | — |
+| $\theta_{\text{old}}$ | 采样时的策略参数；训练、推理两个引擎共用同一份 | — |
+| $x$；$\mathcal{D}$ | 一个 prompt；prompt 分布 | — |
 | $y_i$ | 第 $i$ 条采样回复 | $i=1,\dots,G$ |
+| $R_i$ | 第 $i$ 条回复的结果奖励 | 二元（§3.2） |
 | $G$ | 每个 prompt 的采样条数（group size） | Reasoning RL 为 32；蒸馏阶段为 1 |
 | $\lvert y_i\rvert$ | 回复 token 数 | — |
 | $t$ | 回复内的 token 位置 | $1,\dots,\lvert y_i\rvert$ |
-| $\pi^{\text{train}}_{\theta_{\text{old}}}$ | 训练引擎上的旧策略 | — |
-| $\pi^{\text{infer}}_{\theta_{\text{old}}}$ | 推理引擎上的旧策略 | 采样分布 |
-| $\rho_{i,t}$ | 同一 token 上训练策略与推理策略的概率比 | 式 (1) 的门控输入 |
-| $\beta$ | pop 门控的对称上界 | 2（区间 $[0.5,2]$） |
-| $\operatorname{pop}(\cdot)$ | 逐 token 门控函数 | 见式 (1) 下方 |
-| $r_{i,t}$ | 重要性比 | 式 (1) 处原文未单独定义；按上下文与式 (3) 理解为 $\pi_\theta/\pi_{\text{rollout}}$ |
-| $r_t(\theta)$ | 式 (3) 写法的重要性比 | $\pi_\theta(a_t\mid s_t)/\pi_{\text{rollout}}(a_t\mid s_t)$ |
-| $\hat{A}_{i,t}$ | 该 token 的优势 | 式 (1) 为组归一化优势；式 (2) 被替换为教师 log 比；式 (3) 写作 $\hat A_t$ |
-| $\epsilon_{\text{low}},\epsilon_{\text{high}}$ | 非对称裁剪下／上界 | 0.2 / 0.28 |
+| $\pi^{\text{train}}_{\theta_{\text{old}}}$；$\pi^{\text{infer}}_{\theta_{\text{old}}}$ | 训练引擎／推理引擎上的旧策略（同一份 $\theta_{\text{old}}$） | 式 (1) 的分母／采样分布 |
+| $\rho_{i,t}$ | 同一 token 上训练引擎与推理引擎的概率比（两者同为 $\theta_{\text{old}}$） | 式 (1) 下方定义 |
+| $\beta$；$\epsilon_{\text{low}},\epsilon_{\text{high}}$ | pop 门控的对称界；Eq (1) 非对称 clip 的下／上界 | 2（区间 $[0.5,2]$）；0.2 / 0.28（均见 p12） |
+| $\operatorname{pop}(\cdot)$ | 逐 token 门控函数 | 见 Eq (1) 下方分段式 |
+| $r_{i,t}$ | 式 (1) 的 PPO 式重要性比 | $\pi^{\text{train}}_{\theta}/\pi^{\text{train}}_{\theta_{\text{old}}}$（p12） |
+| $r_t(\theta)$ | 式 (4) 的重要性比 | $\exp(\log\pi_\theta-\log\pi_{\text{rollout}})$ |
+| $\hat{A}_{i,t}$；$\hat A_t$ | 该 token 的优势 | 式 (1) 为组归一化优势；式 (2) 换成教师 log 比；式 (3) 记作 $\hat A_t$ |
 | $\operatorname{sg}[\cdot]$ | stop-gradient | — |
 | $\pi^{\text{infer}}_{\theta_{\text{teacher}}}$ | 教师策略（各阶段终态 checkpoint） | — |
-| $f(x;\epsilon_\ell,\epsilon_h)$ | 异步 RL 的门控函数 | 见式 (3) 下方 |
-| $\epsilon_\ell,\epsilon_h$ | 异步门控的下／上界 | 原文未给数值 |
+| $f(x;\epsilon_\ell,\epsilon_h)$ | 异步 RL 的门控函数（Eq (5)） | 区间外置 0 |
+| $\epsilon_\ell,\epsilon_h$ | 异步门控的下／上界 | 原文未给数值（p17） |
 | $a_t,s_t$ | 第 $t$ 步的动作（token）与状态（前缀） | — |
 | $\pi_{\text{rollout}}$ | rollout 时记录的行为策略 | 由 rollout 侧 log-prob 给出 |
 | $w_0,\dots,w_k$；$w'$ | 一条轨迹跨过的模型版本序列；当前版本 | — |
 | $\tau$ | 允许的版本差阈值 | 原文未给数值 |
 | $k$ | keep-recent-k 的窗口；DSA 的 top-k 选择数（原文两处都用 $k$，含义不同） | 5；2048 |
-| $T$ | discard-all 的上下文阈值 | 32k |
-| $K$ | 训练引擎每 K 次梯度更新把权重推回推理引擎 | 原文未给数值 |
-| $W^{UQ},W^{UK},W^{UV}$ | MLA 中多头共享的 Query／Key／Value 上投影矩阵 | 原文未给维度；Muon Split 按 head 拆开做正交化 |
+| $T$；$K$ | discard-all 的上下文阈值；每 $K$ 次梯度更新把权重推回推理引擎 | 32k；原文未给 $K$ |
+| $n_h,d_h$ | attention head 数；QK head dim | 64；192（V head dim 256，Table 10） |
+| $d_c$；$c^{KV}_t,k^{C}_t,k^{R}_t$ | MLA latent KV 维度；内容 latent、内容 key（$k^C_t=W^{UK}c^{KV}_t$）、解耦 RoPE key | 576 = 512 + 64（原文 p4 只给 576；拆分按 DeepSeek MLA 记法） |
+| $H^{I}$ | indexer head 数 | 32（head dim 128，Table 10） |
+| $s_{t,j}$ | indexer 对（query $t$、key $j$）的打分 | 见「前置知识」第 4 条 |
+| $\mathcal{S}_t$ | 被 indexer 选中的 KV 集合 | $\lvert\mathcal{S}_t\rvert=k=2048$ |
+| $W^{UQ},W^{UK},W^{UV}$；$W^{DKV},W^{KR}$ | MLA 的 Q／K／V 上投矩阵；KV 下投与 RoPE key 投影 | 原文未给形状；Muon Split 只针对前三个按 head 拆开正交化 |
+| $h_t$ | 第 $t$ 个 token 的 hidden state | 6144 维（hidden dim，Table 10） |
+
+### 前置知识：读懂本节所需的背景
+
+1. **MLA 的低秩 KV**（本笔记补充（前置）；MLA 出自 DeepSeek-V2（本篇引 [24]），本篇 §2.1 p4 只给结论）。每层缓存一条 576 维 latent，而不是每头一份 K/V：512 维内容 latent $c^{KV}_t$ 加 64 维解耦 RoPE key $k^R_t$（后者单独走 RoPE，使位置信息不经过低秩瓶颈）。K/V 由 latent 现算：
+
+```math
+c_t^{KV}=W^{DKV}h_t\in\mathbb{R}^{512},\qquad
+k_t^{R}=\mathrm{RoPE}(W^{KR}h_t)\in\mathbb{R}^{64},\qquad
+k_t^{C}=W^{UK}c_t^{KV}
+```
+
+直觉：显存按「一条 576 维」付，代价是解码时 K 要现算——于是有了 $W^{UK},W^{UV}$ 这些上投矩阵，以及「把 $W^{UK}$ 吸收进 $W^{UQ}$」的等价改写。
+
+2. **同一份 MLA 的两种形态，以及 head dim 为什么影响解码**（本笔记补充（前置）；原文 p5 一句、p14 一句）。**训练与 prefill 是 MHA 形态**：每头物化自己的 K/V，并行度高；**解码是 MQA 形态**：所有 head 共读同一条 latent，每个 head 都要对 576 维做点积，成本随 $n_h$ 线性增长，而 GQA 只对 128 维做。训练 FLOPs 与参数量由 $n_h\times d_h$ 定住，所以 MLA-256 把 head 数减 1/3（96→64）、head dim 从 192 提到 256 时，训练侧不变，而解码时要做 576 维点积的 head 少 1/3（原文只说 "decreasing the decoding computation"，未给降幅）。
+
+3. **Muon 与按 head 拆分**（本笔记补充（前置）；原配方见 GLM-4.5）。Muon 对动量矩阵 $M$ 跑若干步 Newton–Schulz 迭代，近似其极分解的正交因子 $UV^{\top}$（$M=U\Sigma V^{\top}$），把更新的奇异值都拉到 1 附近再按形状缩放。**Muon Split** 是把「对整块 $W^{UQ}$ 正交化」换成「按 head 切成 $n_h$ 块、各自正交化」：整块时所有 head 共用一组奇异值尺度，拆开后每个 head 能有自己的更新尺度，这正是原文「projection weights for different attention heads update at different scales」的意思。
+
+4. **DSA 的 lightning indexer + top-k**（本笔记补充（前置）；直接引自 DeepSeek-V3.2，本篇 p5、p12 只给结论）。为每个 query 用少量 head 给所有历史 token 打标量分，取最高的 $k$ 个进 softmax，其余权重为 0；打分形式（V3.2 的 lightning indexer，本笔记只给结构）是内积经 ReLU 后按 head 加权求和：
+
+```math
+s_{t,j}=\sum_{h=1}^{H^{I}} w_{t,h}\,\mathrm{ReLU}\big(q_{t,h}^{\top}k_{j}\big),
+\qquad
+\mathcal{S}_t=\operatorname{TopK}_{j\le t}\big(s_{t,j};\,k\big)
+```
+
+（形式即 V3.2 的 Eq (1)，符号已按本篇改写：query 侧分 $H^I$ 个 indexer head，key 侧每个 token 只有一条、在 head 间共享，所以一次 top-k 选出的集合供所有主注意力 head 共用。）用 ReLU 而不是 softmax，是因为分数只用来排序、不需要归一化，省下的吞吐留给 FP8 与少 head。
+
+$k=2048$ 远小于 $L$，所以这是内容相关的稀疏，不是固定窗口；但也意味着「选谁」本身参与了策略分布——同一输入若两个引擎选出不同集合，等价于策略漂移。这是下文必须用确定性 top-k 的原因。
+
+5. **GRPO 与 IcePop**（本笔记补充（前置））。GRPO 用组内统计量替代 critic，再套 PPO 式 clip（原版另有 KL 惩罚，本篇 §3.2 显式去掉）：
+
+```math
+\hat A_i=\frac{R_i-\operatorname{mean}(R_{1..G})}{\operatorname{std}(R_{1..G})},
+\qquad
+\mathcal{L}_{\text{PG}}=-\,\mathbb{E}\Big[\min\big(r\hat A,\ \operatorname{clip}(r,1-\epsilon,1+\epsilon)\hat A\big)\Big]+\lambda\,\mathrm{KL}\big(\pi_\theta\,\Vert\,\pi_{\text{ref}}\big)
+```
+
+标准 PPO 的 clip 是对称区间 $[1-\epsilon,1+\epsilon]$（$\min$ 按 advantage 符号选一侧生效）；本篇 Eq (1) 把它换成不对称的 $\epsilon_{\text{low}}/\epsilon_{\text{high}}$，并在替代目标外再乘一道来自 IcePop 的 $\rho$ 门：训练引擎与推理引擎对同一 token 的概率会有数值差（kernel、精度、并行切分），于是按 $\rho=\pi^{\text{train}}/\pi^{\text{infer}}$ 设一个对称区间，区间内保留、区间外把该 token 置零。它针对**同权重、不同引擎**的偏差，不是权重陈旧。
+
+6. **MTP 与投机解码的「接受长度」**（本笔记补充（前置）；前作 DeepSeek-V3）。draft 先猜 $n$ 个 token，target 一次前向并行验证，**接受长度**是每步平均被接受的 token 数。要猜 $n$ 个就得训 $n$ 层 MTP，参数与 KV cache 随 $n$ 线性涨；DeepSeek-V3 的取舍是只训 1 层、推 2 个 token，代价是第二个 token 的训练-推理不一致。
+
+7. **异步 RL 的 rollout/train 分离与陈旧度**（本笔记补充（前置））。推理引擎与训练引擎在不同卡上：前者持续产轨迹，攒够阈值就送 batch，后者每 $K$ 步把权重推回并重置优化器。推送时队列里已有轨迹是旧版本采的，于是有**陈旧度** $w'-w_{0}$——这是 Eq (3) 那套门控存在的前提。
 
 ### 数据流
 
@@ -140,7 +186,7 @@ token 预算：18T 通用 + 9T 代码／推理（4K）+ 1T（32K）+ 0.5T（128K
 
 ### 架构：MLA + Muon Split + MLA-256 + 共享参数 MTP
 
-规模（§2.1 p4；Table 10 p36）：744B 总参数／40B 激活，256 专家（8 routed + 1 shared），75 个 MoE 层 + 3 个 dense 层，hidden 6144，词表 154,880，64 个 attention head（GLM-4.5 为 96），QK head dim 192、V head dim 256，Q LoRA 2048、KV LoRA 512，indexer 32 head × 128 维。正文称「层数降到 80」，而 Table 10 的 3 + 75 相加为 78（含 MTP 为 79）；差 2 层，原文未解释。层数减少被明确解释为「降低专家并行的通信开销」。
+规模（§2.1 p4；Table 10 p36）：744B 总参数／40B 激活，256 专家（8 routed + 1 shared），75 个 MoE 层 + 3 个 dense 层，hidden 6144，词表 154,880，64 个 attention head（GLM-4.5 为 96），QK head dim 192、V head dim 256，Q LoRA 2048、KV LoRA 512，indexer 32 head × 128 维。正文称「层数降到 80」，而 Table 10 的 3 + 75 相加为 78（若把 MTP 层也计入则为 79）；与 80 差 2 层（计入 MTP 则差 1 层），原文未解释。层数减少被明确解释为「降低专家并行的通信开销」。
 
 **Muon Split**：把原本对多头共享的 $W^{UQ}$、$W^{UK}$、$W^{UV}$ 的整体正交化改成按 head 各自正交化，使不同 head 的投影权重以不同尺度更新；效果见 Table 1（MLA 48.9／33.5 → 51.8／36.7，GQA-8 为 53.3／38.5）。
 
@@ -148,19 +194,23 @@ token 预算：18T 通用 + 9T 代码／推理（4K）+ 1T（32K）+ 0.5T（128K
 
 **共享参数 MTP**：3 个 MTP 层共享参数，显存与 DeepSeek-V3 的 draft 模型一致；4 步投机的接受长度 2.76 vs 2.55。Table 10 的 `# MTP Layers` 仍写 1，是「按参数当量计 1 层」还是另一口径，原文未说明。
 
-### DSA：用 20B token 换稀疏注意力
+### DSA：在 MLA 上花 20B token 装稀疏注意力
 
-DSA 保留全注意力框架，用轻量 indexer 为每个 query 选 top-k 个 KV，只对被选中的 KV 做注意力。适配分两步：先 1000 步只训 indexer（每步 14 条 × 202,752 token，lr 5e-3→2e-4），再 20B token 联合适配（恒 lr 1e-5）。
+DSA 保留全注意力框架，只在 softmax 之前把 KV 集合换成一个 top-k 子集：indexer 为每个 query 打分、选 $k=2048$ 个历史 token，注意力只在这 $k$ 个上算（打分与选择的形式见「前置知识」第 4 条）。相对 SWA／GDN 这类结构近似，它不按位置丢长程依赖，选谁由内容决定；原文据此称 "lossless by construction"（p7），但这句说的是机制不丢依赖，不是性能无损（见下文 Table 3 的 HotpotQA）。
+
+**适配流程分两步**（§2.1.1 p5–6、p36）：从 mid-training 结束的 base 出发，先 1000 步 warm-up（§2.1.2 p7 的复现实验把这一步写成「冻结主干、只训 indexer」，并称两阶段为 standard DSA recipe；p5–6 对 GLM-5 自身只给了步数与 lr）——每步 14 条 × 202,752 token，lr 从 5e-3 降到 2e-4，让打分先学会「选谁」；再 20B token **联合训练**（恒 lr 1e-5），让主干适应稀疏化后的注意力输入。对照 DeepSeek-V3.2 的 943.7B，作者的论点是「把新注意力当成一次小型继续预训练」，不是重训模型。
+
+两步各自有对应的失败模式。**warmup 单独不够**：只训 indexer 会把 128K 从 79.21 拉到 71.35，联合训练才补回（Table 6 p8，GLM-4.7-Flash），说明稀疏化后主干必须跟着改，不能只换选择器。**两个引擎必须选出同一个 top-k**：indexer 的前向在训练、推理两侧各算一遍，实现不同就选出不同集合，同一 token 的注意力输入不同、策略分布随之漂移——这就是下文「确定性 top-k」那条工程约束的来源。
 
 长上下文结果（Table 3 p5）有一处非单调：MQ-NIAH-128k 100.0／100.0、MV-NIAH-128k 95.5→97.0、SQuAD-128k 79.7→86.0，但 **HotpotQA-128k 66.3→63.0（−3.3）**。正文写「与 MLA 接近」，§2.1.2 又写 "DSA is lossless by construction"，与这一格对不上（见 `audit.md`）。
 
-小规模验证（Table 6 p8，GLM-4.7-Flash）：只训 indexer 的 warmup 会把 128K 从 79.21 拉到 71.35；150B token 联合训练后 16K（+0.86）、32K（+0.49）、64K（+1.72）反超 baseline，128K 只差 0.35。这是全篇对「DSA 可训」最干净的一组证据。
+小规模验证（Table 6 p8，GLM-4.7-Flash）：150B token 联合训练后 16K（+0.86）、32K（+0.49）、64K（+1.72）反超 baseline，128K 只差 0.35。这是全篇对「DSA 可训」最干净的一组证据。
 
 ### 后训练：SFT → 三段 RL → 跨阶段蒸馏
 
 **SFT**（§3.1 pp.10–11）：通用对话、推理、代码与 agent 三类数据；上下文 202,752 token；新增三种 thinking 行为——Interleaved（每次回复与每次工具调用前都思考）、Preserved（coding agent 跨轮保留全部 thinking block）、Turn-level（可按轮开关）。Agent 轨迹里错误片段保留但在 loss 中 mask，让模型学纠错而不强化错误动作。
 
-**Reasoning RL**（§3.2 pp.11–12）：GRPO + IcePop，显式区分训练策略与推理策略，并去掉 KL 正则。四个域混合（数学、科学、代码、TIR），二元结果奖励；β=2、ε_low=0.2、ε_high=0.28，全 on-policy，group size 32、batch 32。
+**Reasoning RL**（§3.2 pp.11–12）：GRPO + IcePop，显式区分训练策略与推理策略，并去掉 KL 正则。四个域混合（数学、科学、代码、TIR），二元结果奖励；**全 on-policy**，group size 32、batch 32；β=2、ε_low=0.2、ε_high=0.28 三个数都在 p12 原文给出。
 
 **原文 Eq (1)（p11）**
 
@@ -171,15 +221,30 @@ DSA 保留全注意力框架，用轻量 indexer 为每个 query 选 top-k 个 K
 \min\!\Big(r_{i,t}\hat{A}_{i,t},\ \operatorname{clip}(r_{i,t},1-\epsilon_{\text{low}},1+\epsilon_{\text{high}})\,\hat{A}_{i,t}\Big)\right]
 ```
 
+三个配套定义（同在 p11–12，原文紧接 Eq (1)）；$\operatorname{pop}$ 的第二行是原文的分段式，区间为闭区间：
+
+```math
+\rho_{i,t}=\frac{\pi^{\text{train}}_{\theta_{\text{old}}}(y_{i,t}\mid x,y_{i,<t})}{\pi^{\text{infer}}_{\theta_{\text{old}}}(y_{i,t}\mid x,y_{i,<t})},
+\quad
+r_{i,t}=\frac{\pi^{\text{train}}_{\theta}(y_{i,t}\mid x,y_{i,<t})}{\pi^{\text{train}}_{\theta_{\text{old}}}(y_{i,t}\mid x,y_{i,<t})},
+\quad
+\hat{A}_{i,t}=\frac{R_i-\operatorname{mean}(R_1,\dots,R_G)}{\operatorname{std}(R_1,\dots,R_G)},
+\qquad
+\operatorname{pop}(\rho_{i,t},1/\beta,\beta)=
+\begin{cases}\rho_{i,t}, & 1/\beta\le\rho_{i,t}\le\beta,\\ 0, & \text{otherwise.}\end{cases}
+```
+
 逐项读法：
 
-- 外层期望对 prompt $x$ 与从**推理引擎**旧策略采样的 $G$ 条回复取；$\frac{1}{G}$ 是 GRPO 的组平均，$1/\lvert y_i\rvert$ 把每条回复按 token 数归一化。
-- $\operatorname{pop}(\rho_{i,t},1/\beta,\beta)$ 是逐 token 的门控：$\rho$ 比较训练引擎与推理引擎在同一 token 上的概率，落在 $[1/\beta,\beta]=[0.5,2]$ 内保留原值，否则**该 token 的贡献置零**（不是丢弃整条回复）。它治的是训推数值不一致，不是更新幅度。
-- $\min(r_{i,t}\hat{A}_{i,t},\operatorname{clip}(r_{i,t},1-\epsilon_{\text{low}},1+\epsilon_{\text{high}})\hat{A}_{i,t})$ 是 PPO 式替代目标；$\epsilon_{\text{low}}=0.2$、$\epsilon_{\text{high}}=0.28$ 给出非对称的更新幅度界。上下界为何不对称，原文没有解释。
+- 采样侧是**推理引擎**的 $\pi^{\text{infer}}_{\theta_{\text{old}}}$，$\rho$ 的分母就是它给出的同一 token 概率、分子由训练引擎对同一 token 重算；$r_{i,t}$ 的两个概率则都来自训练引擎。两边是同一份 $\theta_{\text{old}}$（全 on-policy、每步同步），所以 $\rho$ 偏离 1 只反映引擎数值差（kernel、精度、并行切分），不反映权重陈旧。
+- $\operatorname{pop}$ 在区间内返回 $\rho$ **本身**（乘 $\rho$，不是乘 1），区间外该 token 的贡献置零（不是丢整条回复）；区间是闭区间 $[1/\beta,\beta]=[0.5,2]$。它治训推数值不一致，不改更新幅度。
+- $r_{i,t}$ 的分母是**训练引擎的旧策略**，不是 rollout 策略——这是与式 (4) 的关键区别：Eq (1) 的 PPO 比只修正 $\theta_{\text{old}}\to\theta$ 这一步，引擎差交给 pop 单独管。
+- $\hat A_{i,t}$ 是 GRPO 的组归一化优势，$R_i$ 是第 $i$ 条回复的结果奖励；$\frac{1}{G}$ 与 $\frac{1}{|y_i|}$ 分别是组平均与按 token 数归一化。
+- $\epsilon_{\text{low}}=0.2<\epsilon_{\text{high}}=0.28$ 给出非对称的更新幅度界。上下界为何不对称，原文没有解释。
 
 **DSA 与 RL 的相互作用**（p12）是本文少见的具体工程发现：indexer 选 top-k，训练与推理引擎的 top-k 实现不一致会造成训练-推理错配。MoE 可以用 routing replay 存 top-k 专家，但 $k=2048$ 太大，存所有 token 的索引不现实。结论是**用确定性 top-k**——SGLang 的 CUDA 实现非确定，换成朴素 `torch.topk` 稍慢但确定，RL 收益显著；非确定实现会在几步内让熵骤降、性能崩掉。RL 阶段默认冻结 indexer 参数。
 
-**原文 Eq (2)（p14）**
+**原文 Eq (2)（p14）：跨阶段蒸馏**。这一阶段不定义新 loss，而是把 Eq (1) 里的优势项 $\hat A_{i,t}$ 换掉，pop 门控、$r_{i,t}$、clip 全部沿用：
 
 ```math
 \hat{A}_{i,t}=\operatorname{sg}\!\left[\log\frac{\pi^{\text{infer}}_{\theta_{\text{teacher}}}(y_{i,t}\mid x,y_{i,<t})}{\pi^{\text{train}}_{\theta}(y_{i,t}\mid x,y_{i,<t})}\right]
@@ -187,28 +252,34 @@ DSA 保留全注意力框架，用轻量 indexer 为每个 query 选 top-k 个 K
 
 逐项读法：
 
-- 括号内是教师与当前策略在同一 token 上的 log 概率比；教师更偏好的 token 得到正优势，$\operatorname{sg}$ 让这个优势只当常数用，梯度全部落在学生上。
-- 教师取推理引擎的分布 $\pi^{\text{infer}}$、学生取训练引擎的 $\pi^{\text{train}}$，两者本就有数值差；作者把「未来统一到 MQA 模式的训练引擎」列为待办。
-- 因为优势不依赖组内基线，这一阶段 group size 能降到 1、batch 放到 1024；代价是学生只被推向教师已偏好的方向，没有「组内比较」带来的相对信号。
+- 括号内是教师与当前策略在同一 token 上的 log 概率比；教师更偏好的 token 得到正优势，$\operatorname{sg}$ 让这个优势只当常数用，梯度全部落在学生上（原文点明等价于 `.detach()`）。
+- 教师取**推理引擎**的分布 $\pi^{\text{infer}}$、学生取**训练引擎**的 $\pi^{\text{train}}$，两者本就有数值差；作者把「未来统一到 MQA 模式的训练引擎」列为待办（$\pi^{\text{infer}}_{\theta_{\text{teacher}}}\to\pi^{\text{train}}_{\theta_{\text{teacher}}}$）。
+- 分母是当前的 $\pi^{\text{train}}_\theta$（不带 old 下标），所以这条优势每步重算，与 Eq (1) 的组归一化优势是两套信号。
+- 因为优势不依赖组内基线，这一阶段 group size 能降到 1、batch 放到 1024；代价是学生只被推向教师已偏好的方向，没有「组内比较」带来的相对信号。教师是各前序阶段的终态 checkpoint，prompt 按各教师训练集的比例混合采样。
 
-**原文 Eq (3)–(5)（p17）**
+**原文 Eq (3)–(5)（p17）**。这三条属于 §4.1 的异步 agent RL。§4.1 先给出一个未编号的组相对目标——每条轨迹的奖励减去组均值，只对模型生成的 token 计、环境反馈不进 loss——§4.1.2 再把它落成 token 级门控的形式：
 
 ```math
-\mathcal{L}(\theta)=\mathbb{E}_{t}\Big[f\big(r_t(\theta),\epsilon_\ell,\epsilon_h\big)\,\hat{A}_t\log\pi_\theta(a_t\mid s_t)\Big],
-\qquad
-r_t(\theta)=\frac{\pi_\theta(a_t\mid s_t)}{\pi_{\text{rollout}}(a_t\mid s_t)}
+\mathcal{L}(\theta)=\mathbb{E}_{t}\Big[f\big(r_t(\theta),\epsilon_\ell,\epsilon_h\big)\,\hat{A}_t\log\pi_\theta(a_t\mid s_t)\Big]
+\qquad\text{(3)}
+```
+
+```math
+r_t(\theta)=\exp\big(\log\pi_\theta(a_t\mid s_t)-\log\pi_{\text{rollout}}(a_t\mid s_t)\big)
+\qquad\text{(4)}
 ```
 
 ```math
 f(x;\epsilon_\ell,\epsilon_h)=
 \begin{cases}x, & 1-\epsilon_\ell<x<1+\epsilon_h,\\ 0, & \text{otherwise.}\end{cases}
+\qquad\text{(5)}
 ```
 
 逐项读法：
 
-- $a_t$ 是第 $t$ 步的动作（一个 token），$s_t$ 是此前缀；$\log\pi_\theta(a_t\mid s_t)$ 是策略梯度项，$\hat A_t$ 是该 token 的优势，由 rollout 侧算好。
-- $r_t$ 的分母直接是 rollout 时记录的策略，省掉历史 $\pi_{\text{old}}$；这是相对式 (1) 的第一处差别。
-- $f$ 在区间 $(1-\epsilon_\ell,1+\epsilon_h)$ 内返回 $x$、否则返回 0：区间外不是裁剪到边界，而是**完全退出梯度**。这是第二处差别，也是明确的取舍——接受有界 off-policy 偏差，换取不用维护 checkpoint 历史，代价是区间外样本的信息被丢掉。$\epsilon_\ell,\epsilon_h$ 的具体数值原文未给。
+- $a_t$ 是第 $t$ 步的动作（一个 token），$s_t$ 是此前缀；$\log\pi_\theta(a_t\mid s_t)$ 是策略梯度项，$\hat A_t$ 是该 token 的优势（组相对优势在 token 上的广播）。注意这里没有 PPO 的 $\min$／clip 结构，门控 $f$ 直接乘在策略梯度上。
+- Eq (4) 写成 $\exp(\log\pi_\theta-\log\pi_{\text{rollout}})$，与 $\pi_\theta/\pi_{\text{rollout}}$ 等价；分母直接用 rollout 时记录的策略，省掉历史 $\pi_{\text{old}}$——这是相对式 (1) 的第一处差别。
+- Eq (5) 是**严格**不等式：区间内返回 $x$，区间外返回 0，取到边界也置零。区间外不是裁剪到边界，而是该 token **完全退出梯度**。这是第二处差别，也是明确的取舍——接受有界 off-policy 偏差，换取不用维护 checkpoint 历史，代价是区间外样本的信息被丢掉。$\epsilon_\ell,\epsilon_h$ 的具体数值原文未给。
 
 ### 异步 agent RL 的执行流
 
@@ -234,6 +305,12 @@ f(x;\epsilon_\ell,\epsilon_h)=
 | MLA 与优化器 | 直接换 MLA，Muon 下追不平 GQA | Muon Split 按 head 正交化 |
 | 投机解码 | 单独 draft 模型，或 1 层 MTP 推 2 token | 3 层共享参数 MTP |
 | 长时程 RL | 同步 rollout，等最慢轨迹 | 全异步 + TITO + rollout log-prob 当行为策略 |
+
+### 延伸阅读
+
+- **MLA／MTP 的原始定义**：DeepSeek-V2（MLA 的 latent 压缩与解耦 RoPE）、DeepSeek-V3（MTP，单层推 2 token）；GLM-5 的 Muon 原配方与多数预训练设置来自 GLM-4.5。以上都只作追根溯源，本节已在「前置知识」里给出够用的版本。
+- **DSA 的打分与 top-k 细节**：DeepSeek-V3.2（本仓库 00133，未读）。本篇只给了内容相关 top-k、$k=2048$ 与 20B 适配这一层；indexer 的实现细节（FP8、head 配置、kernel）应回 V3.2。
+- **异步 RL 的 off-policy 门控**：IcePop 原论文与 slime 框架的文档；本篇的 Eq (3)–(5) 是在 IcePop 基础上再去掉 $\pi_{\theta_{\text{old}}}$ 的简化版。
 
 ---
 

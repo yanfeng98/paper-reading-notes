@@ -27,7 +27,7 @@
 
 ## 问题
 
-投机解码每轮由 draft 模型提出 $\gamma$ 个候选 token，target 模型一次前向验证整块，按拒绝采样接受最长一致前缀，并额外产生一个 bonus token。设每轮接受 $\tau$ 个 token，draft 与 verify 的墙钟时间为 $T_{\mathrm{draft}}$、$T_{\mathrm{verify}}$，则每 token 平均延迟正比于 $(T_{\mathrm{draft}}+T_{\mathrm{verify}})/\tau$。
+投机解码每轮由 draft 模型提出 $\gamma$ 个候选 token，target 模型一次前向验证整块，按拒绝采样接受最长一致前缀，并额外产生一个 bonus token。设每轮接受 $\tau$ 个 token（原文脚注说明含 bonus），draft 与 verify 的墙钟时间为 $T_{\mathrm{draft}}$、$T_{\mathrm{verify}}$，则每 token 平均延迟 $L=(T_{\mathrm{draft}}+T_{\mathrm{verify}})/\tau$（原文 Eq 1）。
 
 要加速只有三条路：压 $T_{\mathrm{draft}}$、提 $\tau$、砍掉无效的 $T_{\mathrm{verify}}$。DSpark 的两个部件对应后两条，同时让 $T_{\mathrm{draft}}$ 近似与 block 大小无关。
 
@@ -98,24 +98,50 @@ Appendix A 的最小反例（$R=1$、$\gamma=2$、$a_1=0.8$，`SPS(1)=1.0`、`SP
 | 符号 | 含义 | 维度 / 取值 |
 | --- | --- | --- |
 | $L,T_{\mathrm{draft}},T_{\mathrm{verify}}$ | 每 token 平均解码延迟；一轮中草稿 / 验证的墙钟时间 | 延迟单位 / token |
-| $\gamma,\tau$ | 一轮提出的 draft 位置数；每轮接受 token 数（含 bonus） | 离线 7 / 生产 5；$\gamma=7$ 时上限 8 |
+| $\gamma,\tau$ | 一轮提出的 draft 位置数；每轮接受 token 数（含 bonus） | $\gamma=7$（离线）/ 5（生产）；$\tau\le 1+\gamma$（$\gamma=7$ 时上限 8） |
 | $x_0,x_k,x_k^{*}$ | anchor（上一轮 target 生成，与本轮 bonus 同一个）；第 $k$ 个 draft token；第 $k$ 位 ground-truth | $k=1,\dots,\gamma$ |
+| $X$ | 一个 draft block 的草稿序列，$X=(x_1,\dots,x_\gamma)$ | 长度 $\gamma$ |
 | $\mathcal{V},V$ | 词表集合 / 词表大小 | $V\approx 10^{5}$ |
 | $U_k(v),B_k$ | backbone 的 base logit；顺序头注入的转移偏置 | 对每个 $v$ 各一个实数 |
-| $h_k,H_d$ | backbone 在第 $k$ 位的 hidden；draft block 的 hidden | $d$ 维 |
-| $H^{(l_i)},H_{\mathrm{ctx}}$ | target 第 $l_i$ 层 hidden（$i=1,\dots,m$）；投影后的上下文特征 | $d$ 维 |
-| $W_c$ | 上下文投影矩阵（$d$ 为 hidden 维、$m$ 为抽取层数）；RNN 头里又表示 candidate 投影（原文重名） | $\mathbb{R}^{d\times md}$ |
+| $d$；$h_k,H_d$ | hidden 维度；backbone 在第 $k$ 位的 hidden、draft block 的 hidden | $d$ 原文未给数值；$h_k,H_d\in\mathbb{R}^{d}$ |
+| $H^{(l_i)},H_{\mathrm{ctx}}$ | target 第 $l_i$ 层 hidden（$i=1,\dots,m$；$m$ 为抽取的层数、$l_i$ 为层号）；投影后的上下文特征 | $d$ 维 |
+| $K_i,V_i$ | 第 $i$ 个 draft 层的 key / value，在序列维拼接上下文特征与块内 hidden | 序列维拼接，具体长度原文未给 |
+| $W_c$ | 上下文投影矩阵；RNN 头里又用同一符号表示 candidate 投影（原文重名，方法节按出现位置区分） | $\mathbb{R}^{d\times md}$（上下文投影）/ $\mathbb{R}^{r\times(2r+d)}$（RNN candidate） |
 | $W_i^K,W_i^V$ | draft 第 $i$ 层的 K / V 投影 | — |
-| $r$ | Markov 分解的秩；§3.4 又用作请求下标（原文重名） | 256 |
+| $r$ | Markov 分解的秩；§3.2.2 又用作请求下标（原文重名） | 256 |
 | $W_1,W_2$ | Markov 头的 embedding lookup 与 logit 投影 | $\mathbb{R}^{V\times r}$、$\mathbb{R}^{r\times V}$ |
 | $z_k,s_k$ | RNN 头的块内输入拼接 / 门控状态 | `2r+d` / `r` |
-| $W_g,W_o$ | RNN 头的 gate / output 投影 | 由同一线性投影切分 |
+| $W_g,W_o$ | RNN 头的 gate / output 投影 | 各 $\mathbb{R}^{r\times(2r+d)}$，与 candidate 投影由同一线性层切分 |
 | $c_k,c_k^{*},w$ | 条件存活概率；其训练标签（解析接受率）；confidence head 的线性层权重 | $(0,1)$；$w$ 维度原文未给 |
-| $p_k^{d},p_k^{t}$ | draft / target 在第 $k$ 位的分布 | 长度 $V$ |
-| $R,\ell_r,a_{r,j}$ | 活跃请求数；请求 $r$ 的验证长度；前 $j$ 位的累积存活概率 | 数十到约 200；$0,\dots,\gamma$；$\prod_{i\le j}c_{r,i}$ |
+| $p_k^{d},p_k^{t}$ | draft / target 在第 $k$ 位的分布（前置恒等式里用 $p,q$ 泛指任意两个分布） | 长度 $V$ |
+| $T$ | STS 温度缩放里的标量温度 | $>0$，逐位置网格搜索 |
+| $R,\ell_r,a_{r,j}$ | 活跃请求数；请求 $r$ 的验证长度；前 $j$ 位的累积存活概率 | 生产实验 <200（Flash）/ <150（Pro）；$0,\dots,\gamma$；$\prod_{i\le j}c_{r,i}$ |
 | $B,\Theta,\mathrm{SPS}(B)$ | 验证 batch 总 token 数（与偏置 $B_k$ 无关）；系统吞吐；引擎在 batch 为 $B$ 时的 steps/s | $\sum_r(1+\ell_r)$；$\tau\cdot\mathrm{SPS}(B)$；启动时 profile |
+| $K$ | 生产异步调度里当前步的 batch 容量上限（截断长度） | 用两步之前的 confidence 估计 |
 | $w_k,\mathcal{L}_{ce},\mathcal{L}_{tv},\mathcal{L}_{conf},\mathcal{L}$ | 第 $k$ 位的损失权重；CE / TV / confidence 三个分损失与总损失 | $\exp(-(k-1)/\gamma)$ |
 | $\alpha_{\mathrm{ce}},\alpha_{\mathrm{tv}},\alpha_{\mathrm{conf}}$ | 三个损失的权重 | 0.1 / 0.9 / 1.0 |
+
+### 前置知识：读懂本节所需的背景
+
+以下六条是方法节直接调用、但没有从头定义的机制；标「本笔记补充（前置）」的内容来自前作或通用文献，不是 DSpark 的贡献。原文有简述的小节已注明。
+
+**① 投机解码一轮的流程**（原文 §2.1，Eq 1）。普通自回归解码每生成一个 token 要一次前向，$n$ 个 token 就是 $n$ 次串行前向。投机解码让 draft 一次提议 $\gamma$ 个候选 $x_1,\dots,x_\gamma$，target 一次前向并行算出每个位置的 $p_k^t$，再从左到右逐位比较：第 $k$ 位以 $\min(1,p_k^t(x_k)/p_k^d(x_k))$ 的概率接受，接受就继续看下一位，第一次拒绝就丢弃其后所有候选；被拒位置由 target 补采一个修正 token，整轮结束时 target 还多给一个 bonus token——本笔记补充（前置）。
+
+**② lossless 的含义**。上述「按比例接受 + 拒绝时补采」的规则让输出 token 的边缘分布严格等于 target 自己的分布，而不只是近似，所以加速不改变生成质量。关键是下面这个恒等式（原文 §3.3 引用 Leviathan et al. 2023 时用到）——本笔记补充（前置）：
+
+```math
+\sum_{x\in\mathcal{V}}\min\bigl(p(x),q(x)\bigr)=1-\tfrac12\lVert p-q\rVert_1
+```
+
+左边正是「先按 $q$ 采样、再以 $\min(1,p/q)$ 接受」的总接受概率，于是每步接受率恰好是 $1-\tfrac12\lVert p^d-p^t\rVert_1$；confidence 标签 $c_k^{*}$（Eq 8）与 $\mathcal L_{tv}$（Eq 10）都建立在这个恒等式上。拒绝时从归一化的 $\max(p^t-p^d,0)$ 采样以补足剩余概率，这一步原文未展开——本笔记补充（前置）。
+
+**③ EAGLE / EAGLE-3 式自回归 drafter**（原文 §2.2 交代它按位置自回归，§4.1 说明 Eagle3 用 Training-Time Test 即 TTT 训练）。草稿头逐位置生成，每个位置条件于前一个已采样 token；一般实现是把 target 的 embedding 与若干层 hidden 当输入特征、把上一位置采样出的 token 喂回下一步，因此 $T_{\mathrm{draft}}\propto\gamma$，只能用浅网络和小 block。实验把 Eagle3 的 TTT horizon 对齐到 block size 7——本笔记补充（前置）。
+
+**④ DFlash 式并行 backbone**（原文 §2.2，Eq 2–3）。把 target 若干层 hidden 拼起来投影成 $H_{\mathrm{ctx}}$，作为 KV 注入每个 draft 层；输入 anchor 加 $\gamma$ 个 mask，一次前向就产出整块所有位置的 logits，$T_{\mathrm{draft}}$ 近似与 $\gamma$ 无关，因此可以上更深的网络——本笔记补充（前置）。
+
+**⑤ 并行 backbone 缺的是什么**（原文 §3.1）。每个位置只看到 anchor 与注入的上下文，看不到「本块里实际采样到的前一个 token」，等于对所有可能前缀做边缘化；上下文同时允许 "of course" 与 "no problem" 时就会拼出 "of problem" 这类跨模式组合。顺序头要补的就是 $p_k(x_k\mid x_0,x_{<k})$ 这层条件，同时必须保持逐 token softmax 可精确计算，拒绝采样才能原样使用——本笔记补充（前置）。
+
+**⑥ 置信度校准与吞吐目标**（原文 §3.2.1–3.2.2）。ECE 把预测概率分桶，按样本数加权平均「桶内平均置信度与桶内经验接受率之差」；温度缩放把置信度的 logit 除以标量 $T>0$ 再过 sigmoid，是保序变换，只改绝对量级、不改排序。调度器需要绝对量级，因为目标是 $\Theta=\tau\cdot\mathrm{SPS}(B)$：$\tau$ 是这一轮期望接受的 token 数，$\mathrm{SPS}(B)$ 是验证 batch 为 $B$ 时引擎每秒能跑几步，二者相乘才是每秒产出的 token 数——本笔记补充（前置）。
 
 ### 数据流
 
@@ -136,7 +162,7 @@ K_i&=[W_i^K H_{\mathrm{ctx}};\,W_i^K H_d],\qquad V_i=[W_i^V H_{\mathrm{ctx}};\,W
 \end{aligned}
 ```
 
-逐项读法：$H^{(l_i)}$ 是 target 第 $l_i$ 层的 hidden，按特征维拼接后长度 $md$；$W_c$ 把它投影回 $d$ 维（$d$ 为 hidden 维、$m$ 为抽取层数），再过 RMSNorm，得到整个 draft block 共享、不随位置变化的上下文特征 $H_{\mathrm{ctx}}$。$K_i$、$V_i$ 的前半段来自 $H_{\mathrm{ctx}}$，后半段来自块内 hidden $H_d$，于是每个 draft 位置既能双向看块内其他位置，也能看注入的 target 上下文。draft 模型共享 target 的 embedding 与 LM head，二者都冻结。
+逐项读法（原文 Eq 2–3）：$H^{(l_i)}$ 是 target 第 $l_i$ 层的 hidden，按特征维拼接后长度 $md$；$W_c$ 把它投影回 $d$ 维（$d$ 为 hidden 维、$m$ 为抽取层数），再过 RMSNorm，得到整个 draft block 共享、不随位置变化的上下文特征 $H_{\mathrm{ctx}}$。$K_i$、$V_i$ 的前半段来自 $H_{\mathrm{ctx}}$，后半段来自块内 hidden $H_d$，于是每个 draft 位置既能双向看块内其他位置，也能看注入的 target 上下文。draft 模型共享 target 的 embedding 与 LM head，二者都冻结。
 
 相对 DFlash 只有一处结构改动：**把 anchor 本身当作第一个预测位置**。原来「anchor + $\gamma$ 个 mask，只预测 mask 位置」，现在「anchor + $\gamma-1$ 个 mask，共 $\gamma$ 个输入，产出 $\gamma$ 个 draft logits」，少一次位置的计算而草稿质量基本不变。
 
@@ -149,7 +175,7 @@ P(X\mid x_0)=\prod_{k=1}^{\gamma}p_k(x_k\mid x_0,x_{<k}),\qquad
 p_k(v\mid x_0,x_{<k})=\frac{\exp\!\big(U_k(v)+B_k(x_0,x_{<k},v)\big)}{\sum_{u\in\mathcal{V}}\exp\!\big(U_k(u)+B_k(x_0,x_{<k},u)\big)}
 ```
 
-逐项读法：$X=(x_1,\dots,x_\gamma)$ 是本块的草稿序列，$x_0$ 是 anchor，$x_{<k}$ 是本块里已经采样出的前 $k-1$ 个 token；$U_k(v)$ 是并行 backbone 的原始打分，$B_k$ 是顺序头注入的修正。分母对全词表 $\mathcal{V}$ 归一化，所以 $p_k$ 是普通 softmax 概率——这正是拒绝采样能原样使用、整套方法保持 lossless 的原因。
+逐项读法（原文 Eq 4）：$X=(x_1,\dots,x_\gamma)$ 是本块的草稿序列，$x_0$ 是 anchor，$x_{<k}$ 是本块里已经采样出的前 $k-1$ 个 token；$U_k(v)$ 是并行 backbone 的原始打分，$B_k$ 是顺序头注入的修正。分母对全词表 $\mathcal{V}$ 归一化，所以 $p_k$ 是普通 softmax 概率——这正是拒绝采样能原样使用、整套方法保持 lossless 的原因。
 
 #### Markov head（默认）
 
@@ -157,7 +183,7 @@ p_k(v\mid x_0,x_{<k})=\frac{\exp\!\big(U_k(v)+B_k(x_0,x_{<k},v)\big)}{\sum_{u\in
 B(x_{k-1},\cdot)=W_1[x_{k-1}]\,W_2\in\mathbb{R}^{V},\qquad W_1\in\mathbb{R}^{V\times r},\;W_2\in\mathbb{R}^{r\times V}
 ```
 
-逐项读法：$W_1[x_{k-1}]$ 是查表得到的前一个 token 的 $r$ 维 embedding，$W_2$ 把它映回词表大小的 logit 向量。完整的 $V\times V$ 转移矩阵用秩 $r=256$ 的分解近似，存储与每步计算都很小，适合 $V\approx 10^{5}$ 的词表。回到 "of course / no problem" 的例子：位置 1 一旦采样到 "of"，Markov 头就在位置 2 抬高 "course"、压低 "problem"。
+逐项读法（原文 Eq 5）：$W_1[x_{k-1}]$ 是查表得到的前一个 token 的 $r$ 维 embedding，$W_2$ 把它映回词表大小的 logit 向量。完整的 $V\times V$ 转移矩阵用秩 $r=256$ 的分解近似，存储与每步计算都很小，适合 $V\approx 10^{5}$ 的词表。回到 "of course / no problem" 的例子：位置 1 一旦采样到 "of"，Markov 头就在位置 2 抬高 "course"、压低 "problem"。
 
 #### RNN head（备选）
 
@@ -169,7 +195,7 @@ B_k(x_{<k},\cdot)=W_2^{\top}\tanh(W_o z_k)
 \end{aligned}
 ```
 
-逐项读法：$z_k$ 把上一步状态、前一个 token 的 embedding、backbone hidden 拼在一起；$\sigma(W_g z_k)$ 是门控，$\odot$ 是逐元素乘，$s_0=0$。状态更新是「保留旧状态」与「写入 candidate」的凸组合，输出层再用 $W_o$ 与 $W_2$ 生成偏置。它能看到完整前缀，但实验里相对 Markov 头只有边际增益，主要出现在更长 block；考虑实现复杂度与部署性质，论文默认 Markov。
+逐项读法（原文 Eq 6）：$z_k$ 把上一步状态、前一个 token 的 embedding、backbone hidden 拼在一起；$\sigma(W_g z_k)$ 是门控，$\odot$ 是逐元素乘，$s_0=0$。状态更新是「保留旧状态」与「写入 candidate」的凸组合，输出层再用 $W_o$ 与 $W_2$ 生成偏置。它能看到完整前缀，但实验里相对 Markov 头只有边际增益，主要出现在更长 block；考虑实现复杂度与部署性质，论文默认 Markov。
 
 ### 置信度头：预测「前缀已经活到第 k 位」
 
@@ -180,7 +206,7 @@ c_k=\sigma\!\left(w^{\top}[h_k;\,W_1[x_{k-1}]]\right),\qquad
 c_k^{*}=1-\frac{1}{2}\lVert p_k^{d}-p_k^{t}\rVert_1
 ```
 
-逐项读法：$c_k$ 的输入是 backbone hidden $h_k$ 与前一个 draft token 的 Markov embedding，拼接后过线性层 $w$ 与 sigmoid；它只用局部信息，因此可以在采样过程中逐个算出。$c_k^{*}$ 是训练标签：$p_k^{d}$、$p_k^{t}$ 分别是 draft 与 target 在第 $k$ 位的分布，$1-\tfrac{1}{2}\cdot L1$ 就是标准投机采样的每步接受概率。用解析值而非「这次是否被接受」的 0/1，标签方差更小。
+逐项读法（原文 Eq 7–8）：$c_k$ 的输入是 backbone hidden $h_k$ 与前一个 draft token 的 Markov embedding，拼接后过线性层 $w$ 与 sigmoid；它只用局部信息，因此可以在采样过程中逐个算出。$c_k^{*}$ 是训练标签：$p_k^{d}$、$p_k^{t}$ 分别是 draft 与 target 在第 $k$ 位的分布，$1-\tfrac{1}{2}\cdot L1$ 就是上面恒等式给出的每步接受概率。用解析值而非「这次是否被接受」的 0/1，标签方差更小。
 
 **为什么还要校准。** 阈值式方法只要 confidence 能排序就够了；DSpark 的调度器要拿 $c_k$ 的绝对量级去算期望接受长度 $\tau$，过度自信会直接扭曲吞吐估计。STS 在 held-out 验证集上从左到右逐位置做一维温度网格搜索，最小化累积存活概率 $\prod_{i\le k}c_i$ 的 ECE，并保持已校准好的前序分数不变。温度缩放是保序变换，所以只改量级、不改草稿排序。
 
@@ -195,15 +221,15 @@ B=\sum_{r=1}^{R}(1+\ell_r),\qquad
 \Theta=\tau\cdot\mathrm{SPS}(B)
 ```
 
-逐项读法：$B$ 里的 `1` 是每个请求的 anchor 输入；$\tau$ 里的 `1` 是当前轮 target 必定贡献的 bonus token（与下一轮 anchor 是同一个 token）。$a_{r,j}$ 是前缀存活概率，所以第 $j$ 位被接受的期望贡献就是它。目标是最大化 $\Theta$——每秒接受多少 token，而不是接受率或多验证几位。
+逐项读法（原文 §3.2.2 与 Algorithm 1）：$B$ 里的 `1` 是每个请求随草稿一起送进 target 的 anchor 输入；$\tau$ 里的 `1` 是当前轮 target 必定贡献的 bonus token（与下一轮 anchor 是同一个 token），所以单个请求一轮最多接受 $1+\gamma$ 个 token（$\gamma$ 个草稿全过再加 bonus），这正是表中 accepted length 的上限。原文只写出这两个 `1` 的形式、没有逐字解释，按脚注 1「anchor 与 bonus 是同一个 token」的约定应这样读。$a_{r,j}$ 是前缀存活概率，所以第 $j$ 位被接受的期望贡献就是它。目标是最大化 $\Theta$——每秒接受多少 token，而不是接受率或多验证几位。
 
 因为 $a_{r,j}$ 对 $j$ 单调不增，从 $j-1$ 延到 $j$ 的边际收益正好是 $a_{r,j}$，于是：
 
 1. 只保留 $a_{r,j}>0$ 的候选 $(r,j)$，按 $a_{r,j}$ 从大到小排序；
-2. 从 $B=R$、$\tau=R$、$\ell_r=0$ 出发，按序把候选加入验证前缀，每加一个就更新 $B$、$\tau$、$\Theta$；
+2. 初始化 $B=R$、$\tau=R$、$\ell_r=0$，并记 $\Theta_{\mathrm{best}}=R\cdot\mathrm{SPS}(R)$；按序把候选加入验证前缀，每加一个就更新 $B$、$\tau$、$\Theta$；
 3. 一旦 $\Theta$ 不再超过当前最优就停止（early stopping），返回 $\Theta_{\mathrm{best}}$ 对应的 $\ell^{*}$，刚加入的候选被丢弃。
 
-这个贪心在「$\Theta$ 关于 $B$ 单峰」时给出全局最优。early stop 的必要性见「核心想法」里的反例：不做 early stop 会让准入依赖被准入 token 本身。
+这个贪心在「$\Theta$ 关于 $B$ 单峰」时给出全局最优，原文明确写成充要条件（if and only if）——真实 `SPS(B)` 是锯齿状的，所以生产版另做异步改造。early stop 的必要性见「核心想法」里的反例：不做 early stop 会让准入依赖被准入 token 本身。
 
 **生产环境的异步改造。** 真实 `SPS(B)` 离散、锯齿状，early stop 可能把调度器困在局部最优；ZOS 又要求下一步的 batch size 在当前步完成前已知。生产版去掉 early-stopping break，允许对历史预测做全局搜索；用**两步之前**的 confidence 决定当前步的截断长度 $K$（batch 容量上限），当前步候选按**最新**累积分数排序。selection 是 rank-preserving（最自信的 draft 优先验证），等价于一次 dynamic top-K。论文称这形成了 causal barrier：$K$ 与当前 token 的 realization 无关；同一请求内 $a_{r,j}$ 单调不增，后面的位置不会把前面的挤出 top-K。
 
@@ -217,14 +243,14 @@ w_k=\exp\!\left(-\frac{k-1}{\gamma}\right),\qquad
 \mathcal{L}_{tv}=\sum_{k=1}^{\gamma}w_k\lVert p_k^{d}-p_k^{t}\rVert_1
 ```
 
-逐项读法：$w_k$ 越靠前越大，因为前缀验证下前几位被拒就整块作废；$\mathcal{L}_{ce}$ 让 drafter 拟合 ground-truth token $x_k^{*}$，$\mathcal{L}_{tv}$ 让 draft 分布靠近 target 分布，从而抬每步接受率。
+逐项读法（原文 Eq 9–10）：$w_k$ 越靠前越大，因为前缀验证下前几位被拒就整块作废；$\mathcal{L}_{ce}$ 让 drafter 拟合 ground-truth token $x_k^{*}$，$\mathcal{L}_{tv}$ 让 draft 分布靠近 target 分布，从而抬每步接受率。
 
 ```math
 \mathcal{L}_{conf}=-\sum_{k=1}^{\gamma}w_k\left[c_k^{*}\log c_k+(1-c_k^{*})\log(1-c_k)\right],\qquad
 \mathcal{L}=\alpha_{ce}\mathcal{L}_{ce}+\alpha_{tv}\mathcal{L}_{tv}+\alpha_{conf}\mathcal{L}_{conf}
 ```
 
-逐项读法：$\mathcal{L}_{conf}$ 是 confidence head 的加权 BCE，标签是解析接受率 $c_k^{*}$；总损失把三项加权求和，默认 $\alpha_{\mathrm{ce}}=0.1$、$\alpha_{\mathrm{tv}}=0.9$、$\alpha_{\mathrm{conf}}=1.0$，拟合 ground-truth 只占小权重，主要信号来自「贴近 target 分布」。
+逐项读法（原文 Eq 11–12）：$\mathcal{L}_{conf}$ 是 confidence head 的加权 BCE，标签是解析接受率 $c_k^{*}$；总损失把三项加权求和，默认 $\alpha_{\mathrm{ce}}=0.1$、$\alpha_{\mathrm{tv}}=0.9$、$\alpha_{\mathrm{conf}}=1.0$，拟合 ground-truth 只占小权重，主要信号来自「贴近 target 分布」。
 
 ### 与已有方法的结构差异
 
@@ -232,7 +258,7 @@ w_k=\exp\!\left(-\frac{k-1}{\gamma}\right),\qquad
 - **相对 DFlash**：只改两处（anchor 兼作第一个预测位置、base logits 加顺序偏置），backbone 与 target feature 注入方式不变，所以两者是干净的消融对照。
 - **相对 CRF/CTC 类顺序模型与阈值式验证**：保留逐位置普通 softmax 使精确概率可用；目标从「剪掉低置信 token」改成「最大化 $\tau\cdot\mathrm{SPS}(B)$」，同一分数在轻/重载下会给出不同验证长度。
 
-生产配置：3 层 MoE backbone（DeepSeekMoE + mHC + 128 滑动窗口注意力），$\gamma=5$，Markov 头，与 DeepSeek-V4-Flash/Pro preview 共部署；训练侧的 hidden-state 通信、anchor-bounded packing 与推理侧 variable-length kernel 改造见 `audit.md`。
+生产配置：3 层 MoE backbone（DeepSeekMoE + mHC + 128 滑动窗口注意力），$\gamma=5$，Markov 头，与 DeepSeek-V4-Flash/Pro 的 preview 版本共部署（原文 §5.1 只写 preview）。训练侧为省带宽不传全词表 logits、只传 LM head 前的 hidden（每 token 通信 $O(d)$），并按 anchor 把独立预测块打包成 dense batch；推理侧把变长验证 token 展平处理，用 marker tensor 传序列依赖，目标模型侧只需改 index-attention 与 compress kernel（原文 §5.1、§5.3）。
 
 ---
 

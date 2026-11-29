@@ -302,3 +302,55 @@ Koishi 是建在 Cordis 上的开源聊天机器人应用框架：四年开发�
 - 原「相关工作：与本方法的差别（§7）」表；
 - 原「与本仓库其他条目的关系」完整版；
 - 原「机构判断」整节。
+
+## 2026-11-28 方法自足与公式复核
+
+- **基准文件**：`/tmp/opencode/pdfs/2608.25512-v1-cordis.pdf`，92 页，sha256 `390775dbc9debdcf2ed1b076eed013387ca057630be3cb594617b2b742e48cf0`（与 2026-11-15 首读一致）。
+- **核对方式**：pymupdf 逐页抽文本核对 §3–§4.3（p9–p54），公式与编号另按渲染文本逐符号比对；没有靠记忆补公式。方法节现在 216 行（`## 方法` 到 `## 主要结果` 前），新增前置知识 15 行、2 个公式块、Eq (30)–(31) 与 Eq (46)–(47)、九条规则表。
+- **核对的公式与页码**：Eq (4) p9、Eq (5) p10、Eq (6)(9) p10–11、Eq (12) p12、Eq (13) p13、Eq (17) p15、Eq (20)(21) p17、Eq (24) p18、Eq (29) p21、Eq (30)(31) p21–22、Eq (39)(40) p27、Eq (42) p31、Eq (43)(44) p31–32、Eq (46)(47) p33、Eq (48)(49) p35、Eq (50) p36、Eq (53)(54) p40、Eq (55) p46、Eq (59)(60) p49。变量、上下标、复合顺序与求和范围与原文一致；Eq (55) 的 $\gamma^u,\gamma^b,\Psi^{t_i}$ 仍是上标（原文证明段用下标，属原文自身记法不统一，已在旧复核记录中注明）。
+- **核对的编号与页码**：Definition 1–3、6、8–9、12、17–31、33–34、36–37、40、42、44、46、48–56、58、63、65、72、76；Theorem 4–5、7、10–11、13–16、43、45、47、64、68–71、73、80；Lemma 32、35、38–39、41、57、59、66–67；Corollary 69。另按证明引用读了 Lemma 77–79 的陈述与用法，未逐行验算。重点回原文确认了 Thm 68（p46）的陈述没有 independence 前提、Thm 70（p47）的首句与三款、Thm 73（p49）的“every step apply a lifecycle rule”与三个全局假设、Thm 80（p54）的 total on provision 前提与“same orchestration steps”限定。
+- **本轮修正**：
+  1. 原文 Thm 68 的陈述在演算合法性之外只要求 episode 与“`[b,u)` 内没有 $n$ 实例化的纤维走步”的读法前提；“涉及的纤维两两独立”是证明中由 Lemma 66 得到的，不是定理前提。旧笔记把它写成前提，已改正，并补 Lemma 66/67 的分工。
+  2. 旧笔记把 Thm 70 的首句与第 (1)(2)(3) 款压成“①②③”，且把第 3 款写成“消费者活跃期间”；原文第 3 款的范围是消费者整个 episode $[b',u']$。已按原文拆开重写，并区分“首句：`L-Begin(m)` 蕴含 $\gamma\models d_m$”。
+  3. Thm 73 补上“每步都取生命周期规则（不含编排步）”这一原文前提，并补 $S(n)\le(K+3)(V(n)+1)$ 与 $S,V$ 的含义。
+  4. 累加器记号统一为 $\varphi$（原文用 $\varphi$）；旧笔记符号表与正文多处写作 $\phi$。
+  5. interception 的元数据单位元统一为 $\epsilon_k$（原文 Definition 26），旧笔记写作 $\varepsilon_k$；$\varepsilon$ 仍保留给 Eq (13) 的结果状态。
+  6. Eq (12) 的被见证效应函数改为原文的原始类型 $(e:\Gamma\to\Gamma\times(\Gamma\to\Gamma))$，不再用 $\mathfrak{E}_\Gamma$ 简写。
+  7. 符号表补齐：$\mathfrak{I}^{*}_\Gamma$、$\mathfrak{I}^{S}_\Gamma$、$\mathfrak{E}^{S}_\Gamma$、$\mathsf{Maybe}$、$\mathcal{V}_r$、$\mathfrak{D}_{\mathrm{inter}}$、$\gamma\models d$、$\epsilon_k$、$\nu$、$\psi$、$a_\Sigma$、$\approx_{\mathcal{A}}$、$N$、$\mathrm{installed}_n$、$\mathsf{root}$；把 $\mathfrak{P}_\Gamma$ 改为原文的 $\mathrm{Set}(K)$，不再写“原文未展开”。
+  8. “主要结果”里 Thm 70 的“消费者活跃期间”同步改为“消费者的整个 episode 内”（事实性措辞，不改变结论）。
+  9. 旧笔记“交换性可判定”是过度表述：原文只说满足谓词 $\sigma\models d$ 因域有限而可判定（p18），交换性是 Definition 44 的逐对证明义务，不是原文给出的判定算法。已改为“有明确判据”。
+- **新增的原文公式/表**：Eq (30)–(31)（操作类型与 lift，p21–22）、Eq (46)–(47)（派生余效应表，p33）、Eq (54)（状态关系，p40，就地写成行内式）、九条规则的完整前提/结论表（p34–37）。这些是原文已有内容，不是补充背景。
+- **新增的前置知识（均为本笔记补充，不是原文定理）**：① effect/coeffect 的读写对偶；② 代数效应/handler 的类比；③ 单侧逆与 dagger arrows 的差别；④ 依赖表、满足谓词与三分类；⑤ 上下文范式与观察等价；⑥ 局部保证到多组件的 independence 问题（并说明本篇的 fiber 不是范畴论 fibration）；⑦ separation logic frame rule 的类比。原文 §2 只简述 ①–②，③–⑦ 是读 §3–§4 所需的外部背景。
+- **明确标注为“本笔记补充（前置）”而非原文**：上述 7 条；其中 separation logic 与 fibration 两处只作类比，原文没有使用这两个词，也没有相应定理。
+- **未能完全确认/保留原文张力**：① Eq (30) 的 $\rightharpoonup$ 与 $\times$ 优先级在排版上不显式，笔记按“$X_a\to(\mathcal{V}_k\rightharpoonup(\mathcal{V}_k\times(\mathcal{V}_k\rightharpoonup\mathcal{V}_k)\times B_a))$”读，与 Eq (31) 的用法一致；② Thm 73 原文把“名字集 $N$ 有限”注为 Definition 65，但 Definition 65 是 independence，笔记按上下文保留“序列曾持有的名字集 $N$ 有限”，未改原文页码/编号；③ 未逐行重推 §4.3 的证明，未运行 Cordis/Koishi。
+- **自检**：`doc_lint.py` 无问题（代码围栏 22 行成对、独立公式块 11 个、行内公式 461 个）；`github_render_check.py` 报 math 11/11、leftover 0/0。
+
+## 2026-11-28 独立复核（第二遍，只读原文）
+
+- **基准**：`/tmp/opencode/pdfs/2608.25512-v1-cordis.pdf`，92 页；用 pymupdf 重新抽 §3–§4.3（p9–p54）的文本层，逐条对公式、编号与定理陈述，不沿用上一节结论。
+- **确认（式号/页）**：Eq (4) p9、Eq (5) p10、Eq (6)(9) p10–11、Eq (12) p12、Eq (13) p13、Eq (17) p15、Eq (20)(21) p17、Eq (24) p18、Eq (29) p21、Eq (30)(31) p21–22、Eq (39)(40) p27、Eq (42) p31、Eq (46)(47) p33、Eq (54) p40、Eq (55) p46；九条规则（§4.2，p34–37；Table 1 在 p40 是它们的 write 视图）逐条与笔记表一致（`O-Insert` 的四条前提、`L-Divert` 的两个分支、`L-Unload` 的 guard 均未改写）。
+- **重点前提复核**：
+  - **Thm 68（p46）**：陈述只有 episode、$u\ge b$ 与「$[b,u)$ 内没有 $n$ 实例化的纤维走步」的读法前提；没有把「两两独立」列为前提。证明中非纠缠对用 Lemma 66（p44，由 Theorem 47 + Def 46 见证），纠缠对用 Lemma 67（p45）。笔记写的是原文结构，没有写强。
+  - **Thm 70（p47）**：首句 `L-Begin(m) ⇒ γ⊨d_m`；三款分别是 $\omega^t_m(k)=n$、$b<b'$ 且（若 $[b,u]$ 关闭）$u'<u$、$k\in\operatorname{dom}(\sigma^t_n)$ 且只被声明 $k$ 的纤维的操作移动。笔记逐款对应，没有把「消费者活跃期间」误写成整个 episode 之外的范围。
+  - **Thm 73（p49）**：$\prec$ 无环、$\operatorname{len}(e_n)\le K$、名字集 $N$ 有限，且每步取生命周期规则；结论 $S(n)\le(K+3)(V(n)+1)$。笔记四个条件与界都写对。
+- **本轮修正**：
+  1. **Thm 80（p54）的前提与结论**：原文在 p49 明说 Theorem 80 与 Thm 73 一样建立在 $\prec$ 无环的假设上，证明还用到 $N$ 有限；规范形要求「取同样的编排步、并保持其原顺序」，且只到「被 reduction 撤掉的条目的名字」为止。旧笔记只写 total on provision，且把规范形写成任意重排。已在方法节与「主要结果」同步补上 $\prec$ 无环、$N$ 有限、编排步及顺序不变、「至多差被撤销条目的名字」。
+  2. **前置知识 effect/coeffect**：旧文用 $e$ 表示 effect algebra 的元素、$c$ 表示 coeffect 注解，与符号表里 $e$（效应函数）冲突；改为「注解是 effect algebra 的元素 / coeffect 注解」，不另造符号。
+- **仍无法确认**：Eq (30) 的 $\rightharpoonup$ 与 $\times$ 优先级在排版上不显式，笔记按 Eq (31) 的用法读；Thm 73 原文把「名字集 $N$ 有限」注为 Definition 65，但 Definition 65 是 independence，未改原文编号；未逐行重推 §4.3 的证明，未运行 Cordis/Koishi。
+- **校验**：`doc_lint.py` 通过（独立公式块 11 个、行内公式 462 个）；`github_render_check.py` 未重跑。
+
+## 2026-11-29 第三轮独立审计
+
+**基准**：`/tmp/opencode/pdfs/2608.25512-v1-cordis.pdf`，92 页，sha256 `390775dbc9debdcf2ed1b076eed013387ca057630be3cb594617b2b742e48cf0`。本轮按 PDF 文本层核对 Eq (4)(5)(6)(9)(12)(13)(17)(20)(21)(24)(29)(30)(31)(39)(40)(42)(46)(47)(54)、Def 1/8/17/23/28/29/30/31/34/44/46/48/49/50/53/54、Thm 4/5/7/10/11/13/15/16/43/45/47/64/68/69/70/71/73/80 与 Table 1 九规则；未逐行重推 §4.3 证明，未运行 Cordis/Koishi。
+
+**确认**：
+
+- Eq (4) 的扭转复合、Eq (5) 的 $\partial\Gamma$、Eq (6)/(9) 的 track/recover、Eq (12) 的 $\mathfrak E^*_\Gamma$、Eq (13) 的 $\diamond$、Eq (17) 的迭代器、Eq (20)/(21) 的 $\Sigma$ 与 get/set、Eq (24) 的 notify、Eq (29) 的 $\Gamma_\infty$、Eq (30)/(31) 的操作与 lift、Eq (39)/(40) 的独立性、Eq (42) 的组件、Eq (46)/(47) 的 $\sigma_\gamma/\sigma^S_\gamma$、Eq (54) 的状态等价均与原文逐项一致。
+- Def 44 的 operations independent（含 outcome 不被扰动）、Def 46 的 witnessed coeffect、Thm 45 的异键天然独立、Thm 47 的 $P_1\cap S_2=P_2\cap S_1=\varnothing$ + 同键交换，均与原文一致。
+- 九条规则（O-Insert/O-Retire/O-Remove、L-Begin/L-Iter/L-Finish/L-Divert/L-Leave/L-Unload）的前提与结论逐条一致；Table 1 的 $\Psi_t$ 与编辑字段一致。
+- Thm 68 的陈述确实没有把「两两独立」列为前提，只有 episode 与读法假设；证明用 Lemma 66（非纠缠，由 Def 46 见证）与 Lemma 67（纠缠，由规则与单键交换）承担；Thm 73 的界 $S(n)\le(K+3)(V(n)+1)$、Thm 80 的合流与 ≃ 读法均一致。
+- 1 图（Figure 1，p34）2 表（Table 1 p40、Table 2 p58）与正文一致；§1.2.1 的 87/7、§5.3 的 4000+ 插件与四年开发一致。
+
+**修正**：无。
+
+**仍无法确认**：§4.3 的证明未逐行重推；Eq (30) 的 $\rightharpoonup$ 与 $\times$ 优先级在排版上不显式，笔记按 Eq (31) 的用法读；Thm 73 原文把「名字集 $N$ 有限」注为 Definition 65，但 Def 65 是 independence，未改原文编号；未运行 Cordis/Koishi。本轮 `doc_lint`：独立公式块 11、行内公式 462，无问题。

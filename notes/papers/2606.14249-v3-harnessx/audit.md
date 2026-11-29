@@ -277,3 +277,78 @@ ship ⇒ H_{t+1}；reject ⇒ H_t（失败候选连同原因归档）
 - 原「附：一页速查」整表。
 
 原「关键公式与直觉」一节不是移出，而是**并入** `note.md` 的「方法」节：Pass@k（Eq 6）、cross-harness 分组与优势（Eq 2–3）、GRPO 目标（Eq 4–5）各自保留独立公式块与「逐项读法」；seesaw 约束以文字形式写在「适应层」中。
+
+## 2026-11-28 方法自足与公式复核
+
+**基准文件**：`/tmp/opencode/pdfs/2606.14249-v3-harnessx.pdf`，43 页，sha256 `81175fb0d23cf9fbd2e6aaf4de6c0192afa0791477f5ec64320d44c638b4b4be`（与 2026-10-14 复核所用版本逐字节相同）。核对方式：`pymupdf` 文本抽取（p5–6、p7–15、p29）＋ p9（Algorithm 1）、p14（Eq 4–5）200 dpi 渲染页逐字确认上下标与门控顺序。
+
+**逐条核对的公式与页码**：
+
+| 项 | 位置 | 结论 |
+| --- | --- | --- |
+| $H=(M,C)$、$C=(P,S)$、8 个 hook、五 processor 结局、`_singleton_group`／`_order`／`_after` | p5–6 §3.1–3.2、Table 1 | 与笔记一致 |
+| Def 1（$H=(c_1,\dots,c_9)$、$c_i\in C_i$）、Def 2（$e:H\to H$、$E$ 离散开放）、Def 3（$(H,E,R,T)$、$R:H\times E\to\mathbb R$） | p7–8 | 与笔记一致 |
+| MDP 实例化（$s_t=(H_t,T_t)$、$\tilde H_t=a_t(H_t)$、$U(\tilde H_t,T_t,r_t)$、$T_{t+1}=T_t\cup\Delta T_t$） | p8 | 与笔记一致；补上 $a_t\sim\pi_{\mathrm{evo}}(\cdot\mid s_t)$ |
+| Table 2 的 RL 概念对应 | p7 | 一致 |
+| Eq (1) $\tau_i\sim\operatorname{Agent}(M_k,H_k,x_i),\ k\in\{0,\dots,t\}$ | p13 | **原笔记未收录编号式**，本次补入（共演化一节的 Eq (2) 读法依赖它） |
+| Eq (2) $\mathcal G_x=\{\tau_i\in\mathcal B\mid \operatorname{task}(\tau_i)=x\}=\bigcup_k\{\tau\sim\operatorname{Agent}(M_k,H_k,x)\}$ | p13 | 一致（含并集范围 $k$） |
+| Eq (3) $\hat A(\tau_i)=\frac{r_i-\mu(\mathcal G_x)}{\sigma(\mathcal G_x)+\epsilon}$ | p13 | 一致（分母含 $\epsilon$，非 clip 项） |
+| Eq (4) $\mathbb E_{x,\tau_i\sim\mathcal B}[\min(\rho_i\hat A,\operatorname{clip}(\rho_i,1-\epsilon_c,1+\epsilon_c)\hat A)]-\beta D_{\mathrm{KL}}(\pi_\theta\,\Vert\,\pi_{\mathrm{ref}})$ | p14 | 一致；把 `D_{KL}` 改为 `D_{\mathrm{KL}}` 与原文排版对齐 |
+| Eq (5) $\rho_i(\theta)=\frac{\pi_\theta(\tau_i\mid x)}{\pi_{\theta_{\mathrm{old}}}(\tau_i\mid x)}$、$\pi_{\theta_{\mathrm{old}}}=M_d$ | p14 | 一致；原文正文称分子为「current policy $M_k$」，与 Eq (1) 的 $M_k$ 用法冲突，本次在笔记里点明「按公式读分子是 $\pi_\theta$」 |
+| Eq (6) $\text{Pass@k}=\frac{1}{\vert D\vert}\sum_i(1-\binom{n-c_i}{k}/\binom{n}{k})$ | p29 | 一致（无偏估计量、$c_i=\sum_j r_{ij}$） |
+| Algorithm 1（7–8、12–13、16–17 行 continuation 条件；19–28 行 ranking 逐个过门；29 行 idle≥P） | p9 | **原笔记输入描述有误**，已修（见下） |
+| Table 8（$K_t=4$、$\varepsilon=0.2$、KL 系数 0、$T=15$、$P=3$） | p29、§6.5 | 一致 |
+
+**修正项**：
+
+1. **Algorithm 1 的输入**：原笔记写「输入是当前的 $H_t$ 与 $T_t$」；原文输入是 $H_0$、meta-agent $\mathcal M$、轮数预算 $T$、patience $P$、阈值 $\alpha$。已改写，并补上 $\alpha$ 与 Digester 返回的可操作性分数 $a_t$（第 7–8 行 `if a_t < α`）。
+2. **门的候选选择**：原笔记「门按序执行确定性检查……通过者提交」未区分「候选顺序」与「检查顺序」。原文是按 Critic 的 `ship_ranking` 逐个试候选、每个候选依次跑四道检查，第一个全过者记为 $k^\star$（第 20–25 行）。已改写，并把提交式写成 $H_{t+1}=\tilde H_t^{k^\star}$。
+3. **trace store 的写入时机**：算法第 6 行把 $T_{t+1}\leftarrow T_t\cup\Delta T_t$ 放在任何接受判定之前；笔记原文已说「无论接受与否都增长」，本次在算法读法里明确「先于接受判定」。
+4. **变体路由表述**：由「按该任务所属簇的最高估计成功率路由」改为「路由到在该任务所属簇上按既往轮次估计成功率最高的变体」，与 §4.5 原句一致。
+5. **共演化第 ⑤ 步**：补「用产出该轨迹的模型（本轮即 $M_t$）做前向」，对应 §5.1 第 5 步与 §5.4。
+6. **符号表补齐**：新增 $T$、$\alpha$、适应批次 $\mathcal B_t$（与 replay buffer $\mathcal B$ 同字母不同物）、$\tilde H_t^{k}$ 与 $k^\star$；并在表下注明原文 Algorithm 1 的 meta-agent 也记作 $M$，与模型配置 $M$ 同字母不同物（笔记在算法处写 $\mathcal M$）。
+7. **Def 1 与 §3.1 的关系**：补一句「九个 $c_i$ 是坐标视角、$H=(M,C)$ 是结构视角，原文未给形式化映射」——这一句是**本笔记补充**，原文未写。
+
+**新增的前置知识**（`### 前置知识：读懂本节所需的背景`，5 条）：① harness 与可组合组件（$M$／processor／hook／tool registry／tracer／sandbox，标 §3.1–3.2 为原文定义）；② operational mirror 的五元对应与其「只是设计清单、不给收敛保证」的定位；③ GRPO 的组相对优势、裁剪、KL（含一个通用公式块，注明方法出自 Shao et al. DeepSeekMath，标注本篇改动只在分组与分母）；④ pass@k 无偏估计；⑤ 三类 RL 病理与「冲突时 fork 而非拒绝」的动机。其中「组件分三类」「类型契约只保证装配不保证行为」「映射不提供收敛保证」「符号空间放大病理」「pass@2 会掩盖 sub-threshold 漂移」是**本笔记补充的背景**，不是原文主张；凡原文有专节处均注明小节。方法节末尾新增「延伸阅读」，把原先散落在别节的 RRSI／HarnessDev／Prime Agent／Self-Harness 对照收成非前置链接；「与已有方法的结构差异」只加一句 Self-Harness／RRSI 的结构差别，未展开成综述。
+
+**仍未确认**：$\alpha$ 的具体取值原文未给（Table 8 无此超参）；「簇」的构造方式与 $K$ 的取值仍缺（与 2026-10-14 复核结论相同）；Eq (5) 正文中「current policy $M_k$」的写法无法判定是笔误还是另有定义，笔记按公式读并标出冲突，不代为裁决。
+
+## 2026-11-28 独立复核（二次审计）
+
+**基准**：`/tmp/opencode/pdfs/2606.14249-v3-harnessx.pdf`，43 页；sha256 `81175fb0d23cf9fbd2e6aaf4de6c0192afa0791477f5ec64320d44c638b4b4be`。逐页读 p.5–11（§3.1–3.3、Def 1–3、Algorithm 1、§4.5）、p.13–14（Eq 1–5）、p.16（Table 4）、p.29（Eq 6、Table 8）。**只改方法节/符号表与一处设置表述，主要结果数值未动。**
+
+**确认**：
+
+- Def 1（$H=(c_1,\dots,c_9)$、$c_i\in C_i$、hook 类型契约与 singleton 排斥）、Def 2（$e:H\to H$、$E$ 离散开放、LLM 生成而非枚举）、Def 3（$(H,E,R,T)$、$R:H\times E\to\mathbb R$）在 p.7–8 逐项一致。
+- MDP 实例化 $s_t=(H_t,T_t)$、$a_t\sim\pi_{\mathrm{evo}}(\cdot\mid s_t)$、$\tilde H_t=a_t(H_t)$、$U(\tilde H_t,T_t,r_t)$、$T_{t+1}=T_t\cup\Delta T_t$ 与 p.8 一致。
+- Eq (1)（p.13）$\tau_i\sim\operatorname{Agent}(M_k,H_k,x_i)$、$k\in\{0,\dots,t\}$；Eq (2) 的跨 harness 分组；Eq (3) 的组相对优势（分母 $\sigma+\epsilon$）；Eq (4) 的 PPO 式目标与 KL；Eq (5) 的 $\rho_i(\theta)$ 与 $\pi_{\theta_{\mathrm{old}}}=M_d$；Eq (6)（p.29）的 Pass@k 无偏估计，均与原文一致。
+- Algorithm 1（p.9）第 4–6 行「先写 trace store、再做接受判定」、第 7–18 行三个 continuation 条件、第 19–28 行按 `ship_ranking` 逐个候选、四道检查顺序（manifest completeness → normalization → build/smoke → seesaw）、第 29 行 `idle≥P`，与笔记一致。
+- 主要结果复核未发现数字变化：Table 4（p16）15 格、平均 +14.5、最高 +44.0、GAIA/GPT-5.4 Δ=0.0、变体隔离 49.5→87.4/107.8M、共演化 +4.7（4.3+5.0）等均与原文一致。
+
+**本轮修正**：
+
+1. 符号表补 $\mathcal M$（驱动 AEGIS 的 meta-agent LLM）——方法节 Algorithm 读法用了 $\mathcal M$，原表只有 harness 配置里的 $M$，读者无法对上。
+2. hook 表下补一句：`step_end`/`task_end` 在表中合一行，按原文 Table 1 是两个独立 hook，合计 8 个——原稿写「8 个 hook」而表只列 7 行，容易被数成 7。
+3. 共演化第 ③ 步由「连同产出它的 harness 版本入 buffer」改为「连同产出它的模型 checkpoint 与 harness 版本入 buffer」——Eq (1) 与 §5.4 都要求 buffer 能追溯到 $(M_k,H_k)$，只写 harness 会漏掉 off-policy 分母的来源。
+4. 符号表下补原文花体记号的说明：原文 harness/模型配置/trace store/meta-agent 写作 $\mathcal H,\mathcal M,\mathcal T,\mathcal M$，模型配置与 meta-agent 同为 $\mathcal M$；本笔记把前两者写成 $H,M$、trace store 写成 $T_t$、meta-agent 保留 $\mathcal M$，以避开同字母碰撞。原稿只解释了 $P/C$ 的冲突，且把 Algorithm 1 的 meta-agent 误说成普通 $M$（渲染页 p.9 是花体 $\mathcal M$）。
+5. pass@k 直觉由「未越过 0.5 的漂移」改为「未改变该任务 pass/fail 的漂移」——pass@2 的盲区是逐任务二元翻转，不是「0.5 阈值」。
+6. 主要结果设置由「每轮评测全任务集，不做子采样」改为「每轮评测该基准的固定评测集全量，不在轮间做新的子采样（SWE-bench 用 55 题子集，τ³ 用三个域）」——原文 §6.1 的 "no subsampling" 指每轮不重新抽样，不等于每个基准都用完整数据集。
+
+**仍未确认**：$\alpha$ 的取值；变体池的 $K$ 与簇构造；Eq (5) 正文「current policy $M_k$」与 Eq (1) 的 $M_k$ 定义冲突（按公式读分子为 $\pi_\theta$）；Table 8 的 seeds 与主表无方差。`doc_lint` 无问题（独立公式块 5、行内公式 235）。
+
+
+## 2026-11-29 第三轮独立审计
+
+**基准**：`/tmp/opencode/pdfs/2606.14249-v3-harnessx.pdf`，43 页，sha256 `81175fb0d23cf9fbd2e6aaf4de6c0192afa0791477f5ec64320d44c638b4b4be`。本轮按 PDF 文本层核对 Def 1–3（p7–8）、Eq (1)–(6)、Algorithm 1（p9）、Table 4/5/6（p16–18）与 §5.4 的 off-policy 处理；未重做像素测量、未运行代码。
+
+**确认**：
+
+- Def 1 的 $H=(c_1,\dots,c_9)$、Def 2 的 $e:H\to H$、Def 3 的 $(H,E,R,T)$（p7–8）与原文逐项一致。
+- Eq (1) 的 $\tau_i\sim\operatorname{Agent}(M_k,H_k,x_i)$、Eq (2) 的跨 harness 分组、Eq (3) 的组相对优势、Eq (4) 的 GRPO 目标、Eq (5) 的 $\rho_i$ 与 $\pi_{\theta_{\mathrm{old}}}=M_d$ 均一致；Eq (6) 的 Pass@k 在附录 A.3。
+- Algorithm 1（p9）的输入（$H_0$、$\mathcal M$、$T$、$P$、$\alpha$）、Digester 的 $a_t<\alpha$、Planner 空 landscape、Evolver $K_t=0$ 三个短路条件，以及 Critic + 确定性门强制执行的顺序一致。
+- Table 4（p16）15 格、Table 5（p17）的 49.5/87.4 与 −24.3→0.0、Table 6（p18）的 87.4/86.4 与 107.8M/123.1M、共演化的 +4.3/+5.0（均值 +4.7）均与原文一致。
+- GRPO 前置（组相对优势、裁剪、KL）与 DeepSeekMath 的通用写法一致；本篇改动（组按任务跨版本合并、分母换成产出该轨迹的 checkpoint）已在 Eq (2)–(5) 说明。
+
+**修正**：无。
+
+**仍无法确认**：Figure 4 的 R7/R8 读数 78.1 不落在任何 $k/103$ 上，且与 §C.1 的 peak 77.7% 差约 0.4pp——原文未给该图口径，沿用上一轮「原文自身的表述张力」，不代为裁决；$K$、$V_t$ 的数值；Figure 4 GAIA 峰值 83.5 的「noise-inflated」注记已按图注收录。本轮 `doc_lint`：独立公式块 5、行内公式 235，无问题。

@@ -256,3 +256,50 @@ MMLU-Pro 84.7→86.4（+1.7）、GPQA-Diamond 84.3→86.4（+2.1）、LongBench 
 ### 旧版 Agent Swarm 结果数字
 
 - **结果**（§5，Table 4/6）：Agent Swarm 把 BrowseComp 从单 agent 的 60.6% 提到 **78.4%**（超过 GPT-5.2 Pro 的 77.9%）、WideSearch 72.7%→**79.0%**；WideSearch 上达到同一目标 Item-F1 的墙钟时间最多省 **4.5×**（Figure 8）。视觉/视频/文档理解多项为全表最优（论文加粗口径），如 LongVideoBench 79.8、LVBench 75.9、OCRBench 92.3、InfoVQA 92.6、HLE-with-tools 50.2。
+
+## 2026-11-28 方法自足与公式复核
+
+- **PDF 与校验**：`2602.02276-v2-kimi-k2.5.pdf`，31 页，sha256 `889025c0fcbacb8b049aacd5b21f6c902a236eb28dec7aa51e6852ca39ec5417`。方法相关页：§3 与 PARL/critical steps（p5–6）、§4.1–4.3（p6–8）、§4.4.2 Eq (1)（p8）、Toggle + Eq (2)（p9）、DEP（p9–10）、附录 E.8 步数预算（p28）。K2 底座参数回查 K2 技术报告 arXiv:2507.20534v2 §2.1/§2.3（Table 2）。
+- **逐条核对的公式**：
+  - PARL 奖励（p5，**原文未编号**）：$\lambda_1 r_{\text{parallel}}+\lambda_2 r_{\text{finish}}+r_{\text{perf}}(x,y)$、两项系数退火到 0、$r_{\text{perf}}$ 不参与退火——与原文一致；补记原文未给两项辅助奖励的计算式。
+  - CriticalSteps（p6，**原文未编号**）：$\sum_{t=1}^{T}(S_{\text{main}}^{(t)}+\max_i S_{\text{sub},i}^{(t)})$、$S_{\text{main}}$ 通常为 1、按最长分支计时——一致；补记嵌套子代理原文未说明、该口径计步数不计 token。
+  - Eq (1)（p8）：$\frac{1}{N}\sum_j^K\sum_i^{|y_j|}$、Clip 作用在重要性比值上、序列级 advantage $(r-\bar r)$、$-\tau(\log\text{-ratio})^2$ 在 Clip 之外——与 PDF 渲染页一致。**2026-11-28 复核更正**：该项在 PDF 中位于双重求和与 $1/N$ **之外**（不是「内层求和内」），是一个不与 Clip 相乘、也不对 $j,i$ 求和的单项；上一条记录的「内层求和内」写错了，已在 note.md「逐项读法」中按 PDF 改写并标注原文的记号疏漏。**修正**：$N$ 原文明确为 $\sum_{i=1}^{K}|y_i|$（旧版笔记误记「原文未定义」）；$\bar r$ 由「batch 内平均」改为「同一问题 $K$ 条回复的均值」；$\alpha,\beta$ 的语义冲突（公式是比值边界，正文说 log-ratio 落在 $[\alpha,\beta]$）就地标注；补 K1.5 对比与「按符号应最大化」的表述不一致。
+  - Eq (2)（p9）：$\mathrm{budget}(x)=\mathrm{Percentile}(\{|y_j|\mid r(x,y_i)=1,i=1,\dots,K\},\rho)$——一致。旧版用 $B$ 代替原文的 $\mathrm{budget}(x)$，已改。**新增** Eq (2) 之前的未编号 Toggle 奖励式 $\tilde r$：Phase 0/1 的 $\lfloor t/m\rfloor\bmod 2$ 条件、指示函数的「平均正确率 $<\lambda$ 或长度不超预算」硬截断逻辑，并说明 $\lambda$ 越高被约束的题越少。
+  - 复核的非公式项：步数预算（附录 E.8：BrowseComp 15/100、WideSearch 100/100、In-house 100/50，按工具调用总数计）、DEP 三步（p9–10）、zero-vision SFT 只用纯文本数据（§2.2，p3）。
+- **新增的前置知识**（标「本笔记补充（前置）」，不在本篇原文中）：① MLA / DeepSeekMoE（含 MoE 输出式）与 61 层、64 头、hidden 7168、专家 hidden 2048、1 个共享专家（K2 报告 §2.3 Table 2）；② MuonClip / QK-Clip（K2 报告 §2.1，$\gamma_h=\min(1,\tau/S^h_{\max})$ 与 MLA 三分量缩放）；③ SigLIP 的 sigmoid 对比预训练、MoonViT 的 native-resolution、NaViT 的 patch n' pack；④ orchestrator 可训 / subagent 冻结、输出作为环境观测（本篇 §3、§1）；⑤ PPO 的单侧裁法与 GRPO 的组内标准化基线（通用背景）；⑥ critical steps 取 max 的同步屏障解释（本篇 §3）。
+- **原文自身的问题（笔记就地标注，不替作者圆场）**：Eq (1) 字面 `Clip(比值, α, β)` 与正文「log-ratio 落在 $[\alpha,\beta]$」不能同时成立；Eq (1) 按符号是最大化目标，原文末句却写 minimize；Eq (1) 的 $-\tau(\log\rho_{j,i})^2$ 写在双重求和与 $1/N$ 之外（按字面只惩罚一个未指明的 token，若意图是逐 token 惩罚则应放进内层求和）；Toggle 的指示函数用 $|y_i|$、预算式用 $|y_j|$、条件用 $r(x,y_i)$，下标混用未解释。
+- **仍无法确认**：$\alpha,\beta,\tau,\lambda,m,\rho$ 的数值与退火曲线；K2.5 是否实际启用 Toggle（原文只在 K2 Thinking 上验证）；subagent 再派子代理时如何计入 critical steps。
+
+## 2026-11-28 独立公式与前置知识审计（复核对前一节）
+
+- **基准**：`/tmp/opencode/pdfs/2602.02276-v2-kimi-k2.5.pdf`，31 页，sha256 `889025c0fcbacb8b…`（与上节一致）。核对 §3 的 PARL 奖励/critical steps（p5–6）、§4.4.2 Eq (1)（p8）、Toggle 的 $\tilde r$ 与 Eq (2)（p9）；前置知识所引 K2 报告 arXiv:2507.20534v2 §2.1/§2.3 另取原文核对。
+- **公式确认**：PARL 奖励的三项与退火说明、CriticalSteps 的 $\sum_t(S_{\text{main}}^{(t)}+\max_iS_{\text{sub},i}^{(t)})$、Eq (1) 的 $\rho_{j,i}$、$N=\sum_{i=1}^K|y_i|$、$\bar r$、Clip 的 $\alpha/\beta$、Toggle 的 Phase 0/1 条件与 Eq (2) 的 Percentile 集合均与渲染页一致。
+- **修正**：Eq (1) 的 $-\tau(\log\rho_{j,i})^2$ 在 PDF 中位于双重求和与 $1/N$ **之外**（单项，不与 Clip 相乘、不对 $j,i$ 求和）。note.md 的公式块本身已按此排版，但「逐项读法」原写「对所有 token 生效」，与排版不符；已改写为「按 PDF 只作用于一个未指明的 $\rho_{j,i}$，逐 token 惩罚是意图而非原文写法」，并在「原文自身的问题」补记。上一节「位于内层求和内」同时更正。
+- **前置知识**：K2 底座 1.04T/32B（Table 2 为 32.6B）/61 层/384 专家/top-8/稀疏度 48、QK-Clip 的 $\sqrt{\gamma_h}$（qC,kC）/$\gamma_h$（qR）/不动（kR）三分量、SigLIP-SO-400M→MoonViT-3D/patch n' pack/4 帧时间池化、PPO vs GRPO、critical steps 取 max 均逐条对上；前作均标为前作，未写成 K2.5 贡献。
+- **仍无法确认**：$\alpha,\beta,\tau,\lambda,m,\rho$ 的数值；$\tau$ 项的确切意图（原文只此一处、无文字解释）。
+- **doc_lint**：`python3 -I skills/summarize-paper-methods/scripts/doc_lint.py notes/papers/2602.02276-v2-kimi-k2.5/note.md` → 无问题（7 个公式块，132 个行内公式）。
+
+## 2026-11-29 第三轮独立审计
+
+**基准**：arXiv:2602.02276v2（31 页），PDF sha256 `889025c0fcbacb8b049aacd5b21f6c902a236eb28dec7aa51e6852ca39ec5417`。重新打开 PDF，不复用前两轮结论。
+
+**范围**：Eq (1)(2)、PARL、CriticalSteps、符号表、前置知识 ①–⑥、Table 1 / 2 / 3 / 4 / 5 / 6 的关键行、Figure 8 与附录 E。
+
+**逐项核对**：
+
+- Eq (1) p8（160 dpi 渲染页核对排版）：$1/N\sum_{j=1}^{K}\sum_{i=1}^{|y_j|}\mathrm{Clip}(\rho_{j,i},\alpha,\beta)(r-\bar r)-\tau(\log\rho_{j,i})^2$；$1/N$ 只作用于 Clip 求和项，$\tau$ 项在双重求和与 $1/N$ 之外、只出现一个 $\rho_{j,i}$；正文「log-ratio 落在 $[\alpha,\beta]$ 内」与公式把 $\alpha,\beta$ 作用在比值上确实不能同时按字面成立；末句 “minimize this objective” 与公式符号（奖励项为正）不一致——三点均已在笔记中标注。
+- Eq (2) p9：$\mathrm{budget}(x)=\mathrm{Percentile}(\{|y_j|\mid r(x,y_i)=1,i=1,\dots,K\},\rho)$；Toggle 的 $\tilde r$ 分段、$\lfloor t/m\rfloor\bmod 2$、$\lambda$ 阈值方向。
+- PARL p5：$\lambda_1r_{\text{parallel}}+\lambda_2r_{\text{finish}}+r_{\text{perf}}$、$\lambda_1,\lambda_2\to0$。
+- CriticalSteps p6：$\sum_{t=1}^{T}(S_{\text{main}}^{(t)}+\max_iS_{\text{sub},i}^{(t)})$。
+- Table 1：Early 10:90 的 25.8 / 43.8 / 65.7 / 45.5 / 58.5 / 24.8，五项最高、Text Reasoning 58.5 < 58.6。
+- Table 2：84.7→86.4、84.3→86.4、56.7→58.9。
+- Table 3：1T / 15T / 500B→200B、4096→32768→262144。
+- Table 4：SWE 76.8 / Terminal 50.8 / PaperBench 63.5、MMLU-Pro 87.1 / GPQA 87.6 / AIME 96.1、BrowseComp 60.6 / 74.9、HLE w/ tools 50.2。
+- Table 5：K2.5 每行 token 均高于 Gemini-3.0-Pro / V3.2。
+- Table 6：78.4 / 79.0 / 58.3、60.6 / 72.7 / 41.6。
+- Figure 8：单 agent 1.7→7.2、Swarm 0.6→1.6、×3.0 / ×3.2 / ×3.7 / ×4.5（与正文约 1.8→7.0 的口径差已在笔记保留）。
+- 附录 E：GPT-5.2 视觉评测约 10% 失败、失败计错、WideSearch 等因 API 不稳定跳过。
+
+**修正**：未发现。
+
+**仍无法确认**：$\alpha,\beta,\tau,\lambda,m,\rho$ 的数值；$\tau$ 项的确切意图（原文只此一处、无文字解释）。

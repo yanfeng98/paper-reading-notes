@@ -108,21 +108,38 @@ iter 4 时 path-tracing 是 0/2：失败 rollout 已经渲染成功，却在收�
 
 | 符号 | 含义 | 维度 / 取值 |
 | --- | --- | --- |
-| $M$ | 被冻结的 base model | 原文未在符号表定义；按上下文理解为执行 rollout 的模型，主线三角色共用 GPT-5.4 |
-| $D$ | 演化所用的任务集 | 原文未在符号表定义；按上下文理解为 Terminal-Bench 2 全部 89 题 |
-| $k$ | 每个任务的 rollout 条数 | $k\ge2$；Table 4 的设置是 2 |
-| $N$ | 外层轮数 | 原文未在符号表定义；Algorithm 1 的循环上界，本次 campaign 跑 10 轮 |
+| $M$ | 被冻结的 base model | 原文 Algorithm 1 的 Require 参数；主线三角色共用 GPT-5.4 |
+| $D$ | 演化所用的任务集 | 原文 Algorithm 1 的 Require 参数；Terminal-Bench 2 全部 89 题 |
+| $k$ | 每个任务的 rollout 条数 | 原文要求 $k\ge2$；参考运行（Table 4）取 2 |
+| $N$ | 外层轮数上界 | 原文 Algorithm 1 的 Require 参数（max iterations）；本次 campaign 跑 10 轮 |
 | $t$ | 轮次下标 | $1,\dots,N$ |
+| $H$ | 某一版 harness 的泛称 | 某个 $H_t$：7 类组件文件 + `code_agent.yaml` 配置 |
 | $H_0$ | 种子 harness | 即 `NexAU0` |
-| $H_t$ | 第 $t$ 轮结束时的 harness（$H_{t-1}$ 为上一轮） | 7 类组件文件 + 配置 |
+| $H_t$ | 第 $t$ 轮结束时的 harness（$H_{t-1}$ 为上一轮） | 7 类组件文件 + `code_agent.yaml` 配置 |
 | $H_{\mathrm{best}}$ | 历史最优 harness | 按 pass@1 选出，是最终交付物 |
 | $T_t$ | 第 $t$ 轮的原始轨迹集合 | 每任务 $k$ 条 |
-| $T_t^{\mathrm{clean}}$ | 规范化后的轨迹 | 原文 `Clean(T_t)` 的输出 |
+| $\tilde{T}_t$ | 规范化后的轨迹 | 原文 $\mathrm{CLEAN}(T_t)$ 的输出；伪代码里写作 `T~_t` |
 | $R_t$ | 第 $t$ 轮的 benchmark 级诊断报告 | Agent Debugger 产出 |
 | $C_t$ | 第 $t$ 轮的 change manifest 集合 | 每条编辑一项 |
-| $V_t$ | 上一轮编辑的对账结果 | 第 1 轮为空集 |
+| $V_t$ | 对 $C_{t-1}$ 的对账结果 | 第 1 轮为空集 $\varnothing$ |
+| $r_{i,j}$ | 任务 $i$ 第 $j$ 条 rollout 的二元奖励 | $\{0,1\}$；基础设施异常/超时记 0 |
+| $\lvert D\rvert$ | 任务数 | TB2 上为 89 |
+| $P_e,\ Q_e$ | 编辑 $e$ 的 `predicted_fixes` / `risk_tasks` | 任务名集合 |
+| $e$ | 一次逻辑编辑（一个 commit + 一条 manifest） | 由 $P_e$ / $Q_e$ 给出预测 |
+| $\overline{\tau}$ | 每个**完成** trial 的平均 token 数（本笔记记法） | 单位 token；即原文 Eq (2) 的分母，表格里以 Tokens k（千 token）报告 |
 | $\mathrm{pass@1}$ | $k$ 条 rollout 的二元成功率均值 | 基础设施异常/超时的 trial 记 0 |
-| $\mathrm{Succ/Mtok}$ | 每百万 token 的成功数 | §4.1 的派生指标 |
+| $\mathrm{Succ/Mtok}$ | 每百万 token 的期望成功次数 | 原文 Eq (2) 的派生指标 |
+
+### 前置知识：读懂本节所需的背景
+
+> 以下六条是读懂方法节需要、但本篇没有集中交代的背景。原文有简述的条目注明小节，并以原文为准；凡属通用背景或本笔记的补充解释，均在条末标「本笔记补充（前置）」。
+
+- **什么是 agent harness。** 模型权重 $M$ 决定「给定上下文怎么续写」，harness $H$ 决定「模型看到什么、能做什么、什么时候算做完」。本篇把它拆成 7 类可编辑物：system prompt（行为规则）、tool description（工具的自然语言说明）、tool implementation（工具代码）、middleware（执行前后的拦截/注入）、skill（按需加载的操作知识）、sub-agent configuration（子 agent 的配置）、long-term memory（跨任务保留的经验）。权重是策略先验，harness 是把这个先验装进具体环境的那一层；同一个 $M$ 换 $H$，长程任务成功率会显著变化，所以 AHE 把 $H$ 当成与权重并列的优化对象，全程不动 $M$（§1、§3.1）——本笔记补充（前置）。
+- **自我改进（RSI 一类）的基本循环。** 用当前版本跑一批任务得到轨迹，从轨迹诊断失败，据诊断改写自身，再用同一批任务评测改写后的版本；保留有效改动、丢弃无效改动，如此迭代。可写成 $H_t=\mathrm{Edit}\big(H_{t-1},\mathrm{Diag}(T_t)\big)$，其中 $T_t\sim\mathrm{Rollout}(M,H_{t-1},D,k)$。这条循环能否成立，取决于诊断是否可行动、改写是否可回滚——这正是 AHE 三个可观测层要解决的问题。本笔记补充（前置）。
+- **两个自进化 baseline 的路线。** ACE（Agentic Context Engineering）把经验写进结构化的自然语言 playbook，作为上下文在每次调用时读入；TF-GRPO（Training-Free GRPO）不更新权重，原文 §4.2 称它是 "a trajectory-feedback variant of GRPO that reinforces successful tool sequences"（直译：GRPO 的轨迹反馈变体，强化成功的工具调用序列）。GRPO 本身（Group Relative Policy Optimization）用同一任务的一组 rollout、以组内均值和标准差作基线来估计优势，不需要 value 网络；TF-GRPO 沿用组相对思路，但把它用在轨迹/工具序列上，不更新权重。两者都只改「模型读到什么」；按本篇的 7 类组件划分，它们都不打开工具、middleware、sub-agent 这些执行层。AHE 的对照就是「只动文本层」与「动整套 harness」的差别（§2.2、§4.2）——本笔记补充（前置）。
+- **pass@1 与 pass@k。** pass@1 是单次尝试的成功率，本篇用每题 $k$ 条 rollout 的二元奖励均值估计（正式定义见后文原文 Eq (1)，注意它不是「贪心解一次」）。pass@k 是 $k$ 次尝试里至少成功一次的概率，$\mathrm{pass@}k=\frac{1}{|D|}\sum_{i=1}^{|D|}\mathbf{1}\big[\sum_{j=1}^{k}r_{i,j}\ge1\big]$，只用来量能力上限（本篇没有报告 pass@k 数值）；Evolve Agent 的 prompt 明确说它不是优化目标，目标是把 pass@k 的成功变成稳定的 pass@1。**基础设施异常或超时的 trial 记 $r=0$ 而不是丢弃**：若改为丢弃，就等于只在「没崩」的样本上算分，会让脆弱 harness 显得更好，也偏离官方 leaderboard 口径（§4.1、附录 A）。本笔记补充（前置）。
+- **可归因编辑与 change manifest。** 一次可归因编辑 = 一个 commit + 一条 manifest；manifest 在编辑生效前写下 `predicted_fixes`（预期下一轮由 fail 翻成 pass 的任务集 $P_e$）与 `risk_tasks`（预期会由 pass 翻成 fail 的集合 $Q_e$），下一轮把这两个集合与真实的任务级翻转求交，兑现则保留、落空则按文件回滚。预测写在结果之前，「这刀有没有用」才成为可证伪的命题，而不是事后叙事（§3.3）——本笔记补充（前置）。
+- **Succ/Mtok。** 把成功率除以每 trial 的 token 数，得到「每百万 token 能买到多少成功率」的派生量，用来在准确率与成本之间做单值排序；局限是它把两个轴压成一个数、分不清「更准」与「更省」，也不能跨不同的 $k$ 或 token 计费口径直接比较（§4.1、附录 A）。本笔记补充（前置）。
 
 ### 组件与种子
 
@@ -138,7 +155,9 @@ AHE 把 harness 实例化在 NexAU 上，把 **7 类组件**作为固定挂载�
 | sub-agent configuration | 子 agent 的配置 |
 | long-term memory | 跨任务保留的经验条目 |
 
-种子 `NexAU0` 只有 shell 执行工具，没有 middleware、skills、sub-agents。另有一个 one-shot Explore Agent 与第 1 轮并行，从 NexAU 源码与公开 coding-agent 参考里「播种」少量可复用 skill；这些 skill 没有特殊保护，从第 2 轮起可被保留、改写或删除。
+种子 `NexAU0` 只有 shell 执行工具（`run_shell_command`），没有 middleware、skills、sub-agents、long-term memory（§3.1、附录 A）。另有一个 one-shot Explore Agent 与第 1 轮并行，从 NexAU 源码与公开 coding-agent 参考里「播种」少量可复用 skill；这些 skill 没有特殊保护，从第 2 轮起可被保留、改写或删除（§3.3、附录 B.3）。
+
+一次逻辑编辑 = workspace git 历史里的一个 commit，文件级 diff 与回滚粒度随之免费得到。组件类型之间松耦合：加 middleware 不必改 prompt，加 skill 不必动 tool，所以一种失败模式原则上只映射到一类组件，一次通过率变化会被定位到一组相关文件，而不是散在数百行无结构 prompt 里。新增组件时，光建文件不够，还要在 `code_agent.yaml` 的 `tools:` / `middlewares:` / `skills:` / `sub_agents:` 里注册（附录 B.2 的 Evolve prompt）。§4.4.1 的单项换入消融只覆盖其中 4 层——long-term memory、tool、middleware、system prompt；skill 与 sub-agent 属于可编辑面但未单独消融。
 
 ### 一轮循环：原文 Algorithm 1（p.5）
 
@@ -147,15 +166,16 @@ AHE 把 harness 实例化在 NexAU 上，把 **7 类组件**作为固定挂载�
 ```text
 H_best = H_0
 for t = 1..N:
-    T_t       = Rollout(M, H_{t-1}, D, k)          # 每个任务 k 条轨迹
-    T_t_clean = Clean(T_t)                         # 规范化轨迹
-    V_t = ∅                                        # t=1 时无上一轮可对账
-    if t >= 2:
-        V_t     = Attribute(C_{t-1}, T_{t-1}, T_t) # 上一轮 manifest 对账
-        H_{t-1} = Rollback(H_{t-1}, V_t)           # 回滚未实现的编辑
-    R_t         = AgentDebugger(T_t_clean)         # 分层蒸馏
-    (H_t, C_t)  = Evolve(H_{t-1}, R_t, V_t)        # 改组件 + 新 manifest
-    Commit(H_t, C_t, t)                            # git 标记本轮
+    T_t        = Rollout(M, H_{t-1}, D, k)        # phase 1：每题 k 条轨迹
+    T~_t       = Clean(T_t)                       # phase 2：规范化为统一形态
+    if t >= 2:                                    # phase 3：对账上一轮 manifest，再回滚
+        V_t     = Attribute(C_{t-1}, T_{t-1}, T_t)
+        H_{t-1} = Rollback(H_{t-1}, V_t)
+    else:
+        V_t     = ∅                               # 第 1 轮没有 C_0 可对账
+    R_t        = AgentDebugger(T~_t)              # phase 4：分层蒸馏证据
+    (H_t, C_t) = Evolve(H_{t-1}, R_t, V_t)        # phase 5：改组件 + 新 manifest
+    Commit(H_t, C_t, t)                           # phase 6：git 标记本轮
     if pass@1(T_t) > pass@1(H_best): H_best = H_t
 return H_best
 ```
@@ -163,31 +183,41 @@ return H_best
 **逐行读法**：
 
 - `H_best = H_0` 与末尾的 `return H_best` 说明交付物是**历史最优**，不是最后一轮的 harness；逐轮 pass@1 可以回落，最终报告的是 best-so-far。
-- `Rollout(M, H_{t-1}, D, k)`：模型 $M$ 与任务集 $D$ 固定，唯一变的是 harness $H_{t-1}$；$k\ge2$ 是为了让每个任务都有 pass-rate 信号，部分通过的任务才能用于比较诊断。
-- `Clean(T_t)`：把原始轨迹规范化为 debugger 可读的形式；原始版本仍保留，供回查断言。
-- `V_t = ∅`（`else` 分支）：第 1 轮没有上一轮 manifest，$V_1$ 必须显式定义为空集，否则第 2 轮的 `Attribute` 没有输入。
-- `if t >= 2` 两行是全 loop 的归因环节：`Attribute(C_{t-1}, T_{t-1}, T_t)` 把上一轮 manifest 的 `predicted_fixes` / `risk_tasks` 与本轮任务级翻转变交，得到 $V_t$；`Rollback` 按文件回滚没兑现的编辑，把 $H_{t-1}$ 修正后再交给本轮。
-- `AgentDebugger(T_t_clean)` 只消费本轮轨迹，产出 $R_t$。
+- `Rollout(M, H_{t-1}, D, k)`：模型 $M$ 与任务集 $D$ 固定，唯一变的是 harness $H_{t-1}$；原文要求 $k\ge2$，理由是每个任务要带一个 pass-rate 信号（部分通过的任务才能用于比较诊断），参考运行取 $k=2$（Table 4）。
+- `Clean(T_t)`：把原始轨迹规范化成 debugger 可读的统一形态；原始版本仍保留，供回查报告里的断言。
+- `if t >= 2:` 分支与 `else V_t = ∅`：原文写成 `if t≥2 … else V_t←∅`，即只有第 2 轮起才对账；`else` 只在 $t=1$ 走。第 1 轮没有 $C_0$，`Attribute` 的输入不存在，所以 $V_1$ 必须显式定义为空集。
+- `V_t = Attribute(C_{t-1}, T_{t-1}, T_t)`：输入是**上一轮 manifest 与两轮已记录轨迹**——$T_{t-1}$ 由再上一版 harness 产生，$T_t$ 由带 $C_{t-1}$ 编辑的 $H_{t-1}$ 产生，两者之差反映 $C_{t-1}$ 的效果（严格说还叠加了第 $t-1$ 轮按 $V_{t-1}$ 做的回滚），所以不需要重跑实验；输出是 per-edit verdict。
+- `H_{t-1} = Rollback(H_{t-1}, V_t)`：这是**就地重赋值**，回滚结果写回 $H_{t-1}$，随后 `Evolve` 读到的就是修正后的版本。所以第 $t$ 轮的 harness 是「上一轮 harness − 未兑现编辑 + 本轮编辑」，harness 逐轮累积，不是每轮重写。
+- `AgentDebugger(T~_t)` 只消费本轮轨迹，产出 $R_t$；原文的说法是归因先于蒸馏执行，因此 verdict 会落进证据语料，把上轮每条 manifest 绑成契约而不是理由（§3 末）。
 - `Evolve(H_{t-1}, R_t, V_t)` 同时吃证据 $R_t$ 与上轮对账 $V_t$——它知道上一刀哪里落空，再决定这一轮改什么、写新 manifest $C_t$。
 - `Commit(H_t, C_t, t)` 把当轮 harness 与 manifest 一起打上 git 标记，使任何一轮都可复现、可回滚。
-- `pass@1` 比较的对象是 $H_{\mathrm{best}}$ 而不是上一轮，所以一次坏编辑不会污染交付物。
+- 末行的更新顺序值得注意：$T_t$ 是回滚**前**的 $H_{t-1}$ 跑出来的（第 3 行早于第 7 行），判据用的就是这个分数，而被记为 best 的却是回滚 + 编辑后、尚未评测的 $H_t$。所以 best-so-far 的赋值比测量慢一轮，$H_t$ 自己的效果要到 $T_{t+1}$ 才被观测到。另有严格大于号：平局时保留旧的 $H_{\mathrm{best}}$。
 
 ### 四个环节各做什么
 
-- **Attribute**：输入是上一轮 manifest、上一轮轨迹与本轮轨迹；输出是 per-edit verdict。判定依据是「编辑预测会翻转的任务集合」与「实际翻转的任务集合」的交集，输入只有两轮已记录的轨迹，不额外重跑实验。
+- **Attribute**：输入是上一轮 manifest $C_{t-1}$、上一轮轨迹 $T_{t-1}$ 与本轮轨迹 $T_t$；输出是 per-edit verdict。判定依据是「编辑预测会翻转的任务集合」$P_e\cup Q_e$ 与「两轮之间实际翻转的任务集合」的交集：`predicted_fixes` 命中的是 fail→pass，`risk_tasks` 命中的是 pass→fail。输入只有两轮已记录的轨迹，**不额外重跑实验**；原文没有给出 keep/rollback 的数值阈值或判定公式，只在附录 B.2 的 prompt 里给出 KEEP / IMPROVE / ROLLBACK + PIVOT 三种后续动作建议。
 - **Rollback**：只回滚 $V_t$ 判定为「未实现」的编辑，粒度是文件；已兑现的编辑保留，因此 harness 是逐轮累积的，不是每轮重写。
-- **Agent Debugger**：把轨迹组织成可导航的文件环境，被要求分析失败根因或成功模式，产出 per-task 报告（含 pass/fail），再聚合成 benchmark 级 overview $R_t$。并发 16、单任务 600 s（§4.1）。
-- **Evolve Agent**：读 $R_t$ 与 $V_t$，决定增删改哪些组件、写进 workspace，并为每个编辑写 manifest；`constraint_level` 记录它把修复放在哪一层（middleware / tool_impl / tool_desc / skill / prompt），也就记录了「这个失败模式被认为属于哪一类组件」。
+- **Agent Debugger**：把轨迹组织成可导航的文件环境（同一 query 的轨迹放同一环境，每条消息一个文件），被要求分析失败根因或成功模式，产出 per-task 报告（含 pass/fail），再聚合成 benchmark 级 overview $R_t$。并发 16、单任务 600 s（附录 A、Table 4）。
+- **Evolve Agent**：读 $R_t$ 与 $V_t$，决定增删改哪些组件、写进 workspace，并为每个编辑写 manifest；`constraint_level` 记录它把修复放在哪一层（附录 B.2 的取值域：middleware / tool_impl / tool_desc / skill / prompt），也就记录了「这个失败模式被认为属于哪一类组件」。sub-agent 与 long-term memory 不在这组取值里，原文未说明这两类编辑如何记 level。
 
 ### 指标与受控条件
 
-`pass@1` 是 $k$ 次 rollout 的二元成功率均值；基础设施异常或超时的 trial 记 0 而不是丢弃，与官方 leaderboard 口径一致。token 成本只统计完成的 trial（先剔除异常，避免截断值），单位 k tokens。原文 §4.1 给出的 token 效率指标（原文未编号，本笔记按文字口径写成公式）：
+**原文 Eq (1)**（附录 A，p.15）：设 $r_{i,j}\in\{0,1\}$ 为任务 $i$ 第 $j$ 条 rollout 的二元奖励，则
 
 ```math
-\mathrm{Succ/Mtok}=\frac{\mathrm{pass@1}\times 10^{6}}{\text{每 trial 平均 token}}
+\mathrm{pass@1}=\frac{1}{k\,|D|}\sum_{i=1}^{|D|}\sum_{j=1}^{k} r_{i,j}
 ```
 
-逐项读法：分子是成功率乘 $10^6$，分母是每个完成 trial 的平均 token 数，所以它的含义是「每花一百万 token 买到多少成功率」。这个指标同时惩罚「分数高但啰嗦」和「省 token 但做不对」，但它是派生量，不能替代原始的 pass@1 与 token 两个数。
+逐项读法：外层按任务求和、内层按 rollout 求和，再除以「任务数 × 每题条数」，所以它是**所有 trial 的成功率**，等价于每题成功率的算术平均。注意这里的 pass@1 不是「贪心解一次」，而是用 $k$ 条采样估计的单次尝试成功率；$k$ 越大方差越小，但不改变「单次」语义。基础设施异常或超时的 trial 取 $r_{i,j}=0$ 而不是丢弃，与官方 terminal-bench leaderboard 口径一致；代价是这类失败与真实做错混在一起，需要另看异常率。
+
+token 成本只统计**完成**的 trial（先剔除异常，避免截断值），单位千 token，原文记作 Tokens k。**原文 Eq (2)**：
+
+```math
+\mathrm{Succ/Mtok}=\frac{\mathrm{pass@1}\times 10^{6}}{\overline{\tau}}
+=\frac{\mathrm{pass@1}\times 10^{3}}{\mathrm{Tokens}\,k}
+```
+
+逐项读法：$\overline{\tau}$ 是每个完成 trial 的平均 token 数，乘 $10^6$ 即换算到「每百万 token」；右端是把 token 以千为单位（Tokens k）后的等价写法，也就是 Table 5 表注的 `pass@1 × 10^3 / Tokens k`。它的含义是「每花一百万 token 的期望成功次数」。**局限（本笔记判断）**：① 它是派生量，把准确率与成本压成一个数，不能替代原始的 pass@1 与 Tokens k；② 分子按「异常记 0」计、分母按「异常剔除」计，两套口径混在一个比值里，异常率高的配置受影响方向不确定，不宜跨异常率差异大的配置直接比较；③ 不同 $k$ 下 pass@1 的估计方差不同，比值也随之不可直接横向比较。
 
 ### 与已有方法的结构差异
 
@@ -200,6 +230,12 @@ return H_best
 | 可控性 | 取决于实现 | 未说明 | verifier/tracer/模型只读，只能写 workspace |
 
 结构上最关键的一条是**可写边界**：Evolve Agent 只能写 workspace，`runs/`、tracer、verifier、LLM 配置都是只读，种子 system prompt 标记为不可删除。这既排除了「关掉 verifier 刷分」，也让「harness 改动」与「评测条件改动」在文件系统层面分开。
+
+### 延伸阅读（非理解本节的前提）
+
+- `../2611.18856-v1-self-improvement-memory/note.md`（SIM）：把 AHE 当编码域起点 harness 的后续工作，可看优化器记忆如何叠加在这套组件与 manifest 之上。
+- `../2609.24972-v3-rrsi/note.md`（RRSI）：把 AHE 当 baseline 的另一组评测，任务面与本篇不同，数字不可直接对照。
+- `../2606.09498-v3-self-harness/note.md`（Self-Harness）：另一种 harness 自进化循环，对照点在「弱点挖掘 + 回归验证」而非「观测 + 归因 + 回滚」。
 
 ---
 

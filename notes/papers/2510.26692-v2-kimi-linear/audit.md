@@ -244,3 +244,86 @@ Kimi Linear:  loss = 2.2879 × C^(−0.0527)
 **后训练（§5.4.2）**：SFT 在 K2 SFT 数据上加入更多推理任务，多阶段训练（先广泛指令跟随，再推理密集数据）。RL 的 prompt 集来自数学、代码、STEM，先按中等难度筛选；用 K1.5 的算法，加三项稳定化：① 截断重要性采样（缓解训练/推理引擎精度不一致导致的 policy mismatch）；② 动态 KL 惩罚；③ 动态 mini-batch（每次迭代的更新数），避免熵塌缩。RL 期间同时加 PTX loss，在高质、分布多样数据上做并发 SFT，防止通用能力退化。
 
 ---
+
+## 2026-11-28 方法自足与公式复核
+
+**凭据**：`/tmp/opencode/pdfs/2510.26692-v2-kimi-linear.pdf`，28 页，1,354,769 字节，sha256 `e2e23a449fc9bb27e34e783d20b2e6cd0f1ac67d58efdc0479c03c54db956a17`（与 2026-11-07 记录一致）。本轮只改 `note.md` 的「方法」节（并在「核心想法」的机制表改了两格口径），「主要结果」「边界与局限」未动。
+
+**逐条核对（渲染页 + 文本抽取）**：
+
+| 原文 | 页 | 核对内容 | 结果 |
+| --- | --- | --- | --- |
+| §2.1 Notation / Decay | p3 | $\gamma^{i\to j}$、$\gamma^r$、$\Gamma^{i\to j}$、$A_{[t]}=\gamma^i/\gamma^j$、Tril/StrictTril 定义 | 与笔记一致；**但 $\gamma^{i\to j}:=\prod_{k=i}^{j}$ 与 Eq (3)(4) 不符**（见下「修正 3」） |
+| §2.2 | p3 | LA / DeltaNet / GDN 三条递推、重构损失 $\tfrac12\lVert S^\top k-v\rVert^2$ | 一致（笔记前置 ①②③） |
+| Eq (1) | p4 | $(\mathbf{I}-\beta kk^\top)\mathrm{Diag}(\alpha)S_{t-1}+\beta kv^\top$，$o_t=S_t^\top q_t$ | 一致 |
+| Eq (2) | p4 | $P^r$、$H^r$ 的乘积/求和范围（$i=1..r$，$j=i+1..r$） | 一致（600–700 dpi 裁剪读图） |
+| Eq (3) | p4 | $P^r=\mathrm{Diag}(\gamma^r)-\sum\mathrm{Diag}(\gamma^{i\to r})k^iw^{i\top}$；$H^r=\sum\mathrm{Diag}(\gamma^{i\to r})k^iu^{i\top}$ | 一致；**$H^r$ 求和上限原文排版为 $t$**（见修正 2） |
+| Eq (4)(5) | p4 | $w^r$、$u^r$ 递推，标量系数 $k^{i\top}\mathrm{Diag}(\gamma^{i\to r})k^r$ | 一致 |
+| Eq (6)(7) | p4 | $M=(\mathbf{I}+\mathrm{StrictTril}(\mathrm{Diag}(\beta)(\Gamma^{1\to C}\odot K)(K/\Gamma^{1\to C})^\top))^{-1}\mathrm{Diag}(\beta)$；$W=M(\Gamma\odot K)$、$U=MV$ | 一致；笔记补了 $L$ 元素 $\beta^r(\gamma^r/\gamma^i)k^{r\top}k^i$ 的展开，与 Eq (4) 逐行对上（本笔记复算） |
+| Eq (8)(9) | p4–5 | $\Gamma^{i\to C}$、$\gamma^C$、inter/intra-chunk、Tril 含对角、$K/\Gamma$ | 一致 |
+| §3.2 | p5 | 「second-level chunk matrix computations from four to two」「further eliminating three additional matrix multiplications」「operator efficiency roughly 100%」 | 一致；笔记改写口径（见修正 1） |
+| §6.2 | p14 | 受限 DPLR：$S_t=(\mathrm{Diag}(\alpha_t)-\beta_tk_tk_t^\top\mathrm{Diag}(\alpha_t))S_{t-1}+\beta_tk_tv_t^\top$；$D,a,b$ 对应关系 | 一致；两种写法代数等价（本笔记复算） |
+| Listing 8a / 8b | p15 | 行号 13–16 / 14–15、25–27 / 26、31–32 / 29；`s1_i`、`s2_i`、`Aab/Aak/Aqb/Aqk` | 一致，笔记引用行号已按渲染页确认 |
+| Eq (11)(12) | p13 | RoPE 累积积、KDA 的 $\prod A_j(\mathbf{I}-\beta_jk_jk_j^\top)$ | **原文排版与 Eq (1) 不一致**：Eq (12) 把 $\mathbf{A}_j$ 写在 Householder 左侧、末项写 $\mathbf{v}_j$、且省略写入强度 $\beta_i$（Table 6 表注说明省略 $\beta_t$）；笔记按 Eq (1) 改为 $(\mathbf{I}-\beta_jk_jk_j^\top)\mathbf{A}_j$ 与 $\mathbf{v}_i$，并逐条注明（见修正 2） |
+| Eq (13)(14) | p15 | FLOPs 式 | 未改，仅核对与「核心想法」的成本账一致 |
+
+**修正**：
+
+1. **「4→2、再省 3 个」的口径**：原方法节写「矩阵乘从 4 个减到 2 个，再省约 3 个」，容易被读成端到端矩阵乘总数。按 §3.2（p5）与 §6.2（p15）改为：二级分块要构造的 $C\times C$ 矩阵从 4 个（$A_{ab},A_{ak},A_{qb},A_{qk}$，Listing 8a 13–16 行）减到 2 个（$A_{kk},A_{qk}$，8b 14–15 行），同时省掉两步为 $1/\Gamma$ 做的二级分块；「再省约三个矩阵乘」指 8a 的 $o_1/o_2/o_3$ 与两条状态更新在 8b 里并成一条输出式与一条状态更新（8a 25–27、31–32 vs 8b 26、29）。「算子效率约提升 100%」出自 p5，「接近 2×」出自 Fig. 2 / p15。同步改了「核心想法」机制表两格（原「二级分块要 4 个矩阵乘」→「构造 4 个 $C\times C$ 矩阵」）。
+2. **Eq (3) 的 $H^r$ 求和上限**：原文排版为 $\sum_{i=1}^{t}$（700 dpi 裁剪确认字形是 $t$），按 $H^r$ 的定义（块内前 $r$ 步）应为 $r$；笔记按 $r$ 写并注明。
+3. **$\gamma^{i\to j}$ 的下标**：原文 §2.1 写作 $\prod_{k=i}^{j}\alpha^k$，但 $i=j$ 时得到 $\alpha^i\ne1$，与 Eq (3) 的 $r=1$ 情形（$P^1=(\mathbf{I}-\beta^1k^1k^{1\top})\mathrm{Diag}(\alpha^1)$）和 Eq (6) 的 $K/\Gamma$ 都对不上；按 $\prod_{k=i+1}^{j}$（空积为 1，即 $\gamma^j/\gamma^i$）才自洽，Listing 8b 第 12 行 `s1_i=(g_i-gc).exp()` 给的也是 $\gamma^i/\gamma^j$。判为原文笔误，笔记新增「下标约定」一段说明。
+4. **$M$ 的定义缺失**：原文方法节只写「先构造下三角矩阵 $M$，前向替换求逆」，现补 Eq (6) 全式与「求逆对象是 $\mathbf{I}+\mathrm{StrictTril}(\cdot)$、再右乘 $\mathrm{Diag}(\beta)$」。
+5. **DPLR 段**：原来用 `text` 块手写、且没有 §6.2 的受限形式。改为两个 `math` 块（一般 DPLR + 对应关系；§6.2 改写式），并补「这是约束不是等价」与 §3.2/§6.2 措辞张力的处理（以 §6.2 为准，与「表述张力」第 9 条一致）。
+6. **符号统一**：$W_o$、$W^\uparrow_g$ 等改为 $\mathbf{W}_o$、$\mathbf{W}^\uparrow_g$（与符号表一致）；$P,H$ 改为带上标的 $\mathbf{P}^r_{[t]},\mathbf{H}^r_{[t]}$；补 $r,i,j$、$L$、$d$、$f(\cdot)$、$\mathbf{u}^i,\mathbf{w}^i$、$\mathbf{M}$、$\mathbf{A}_{[t]}$、$\mathbf{R}_j,\mathbf{A}_j$ 等缺失符号。
+7. **结构改动**：原「分块并行：块间项 + 块内项」拆成「分块并行 I（Eq (2)–(5)）」与「分块并行 II（Eq (6)–(9)）」，补 Eq (2)(3)(4)(5)(6)(7) 与逐项读法；新增「位置信息为什么可以交给 KDA」（Eq (11)(12)）；新增「延伸阅读」。
+
+**新增的前置知识（本笔记补充，非原文）**：① LA 递推；② DeltaNet delta rule（原文 §2.2 有简述）；③ GDN 标量门（原文 §2.2 有简述）；④ GLA 逐通道门（原文只在 Table 6/7 列公式，机制属前作 [114]）；⑤ DPLR（原文 §6.2 有简述，先例 S4 [30]）；⑥ WY/UT（原文 §3.1 有简述，WY [11]、UT [46] 为前作）；⑦ MLA 低秩 KV 压缩（**纯前作**，原文未定义，按 DeepSeek-V2/V3 [19] 概括；NoPE 论证见原文 §6.1）。共 18 行。
+
+**补充背景而非原文**：前置 ④ 的「GLA 没有 rank-1 修正」是对 GLA 更新式的概括；前置 ⑦ 的 MLA 结构描述、以及「NoPE 的 MLA 可转纯 MQA」的机制解释（笔记只保留原文结论并注明未展开）；符号表里 $W_q/W_k/W_v/W_\beta$ 的维度是「按上下文」推的，原文未给；Table 6 的 $\mathbf{M},\mathbf{M}^-$ 为掩码而非逆，按 §2.1 定义补注。
+
+**仍无法确认**：(a) $f(\cdot)$ 的具体形式，原文只说与 GDN、Mamba 类似；(b) 「二级分块 4→2」的精确所指，原文只给数字与伪代码，本笔记按 8a/8b 的 $A_{ab},A_{ak},A_{qb},A_{qk}\to A_{kk},A_{qk}$ 解释；(c) 原文没有说明 KDA 的 $K/\Gamma$ 在长块下的数值上界（$1/\Gamma$ 并未完全消失），笔记不写成「消除」。
+
+## 2026-11-28 独立复核（第二轮，公式与前置知识）
+
+**范围**：方法节符号表、前置知识 ①–⑦、Eq (1)–(12) 的全部 `math` 块，以及「主要结果/边界」的越界改动。Eq (1)–(9) 对 p4–p5 文本层与 4× 渲染页逐项核对，Eq (11)(12) 对 p13 4× 渲染页核对。
+
+**确认无误**：Eq (1) 的 $(\mathbf{I}-\beta_t\mathbf{k}_t\mathbf{k}_t^\top)\operatorname{Diag}(\alpha_t)$ 顺序、Eq (2) 的 $P^r/H^r$ 乘积与求和范围、Eq (3) 的 WY 形式（含原文 $\sum_{i=1}^{t}$ 排版）、Eq (4)(5) 的标量系数、Eq (6)(7) 的 $\mathbf{M}/\mathbf{W}/\mathbf{U}$、Eq (8)(9) 的 $\Gamma^{i\to C}$ 与 Tril 均与原文一致；「$\gamma^{i\to j}$ 的下标约定」一段（原文 §2.1 定义与 Eq (3)(6) 不自洽，按 $\prod_{k=i+1}^{j}$ 理解）复核成立。
+
+**修正**：
+
+1. **Eq (6) 读法里的 $\mathbf{L}$ 元素写成了标量乘点积**。原写 $\beta^r(\gamma^r/\gamma^i)\mathbf{k}^{r\top}\mathbf{k}^i$，但 $\gamma^r/\gamma^i$ 是 $d_k$ 维逐通道向量，正确元素是 $\beta^r\,\mathbf{k}^{r\top}\operatorname{Diag}(\gamma^{i\to r})\mathbf{k}^i$（即 $\beta^r\sum_j(\gamma^r_j/\gamma^i_j)k^r_jk^i_j$）。已按 Eq (6) 的矩阵乘展开改正；Eq (4) 的系数本来就是 $k^{i\top}\operatorname{Diag}(\gamma^{i\to r})k^r$，改正后逐行对得上。
+2. **Eq (12) 与 Eq (1) 的顺序/下标不一致**（原文排版如此，非本笔记引入）。p13 渲染页确认原文为 $\prod_{j=i+1}^{t}\mathbf{A}_j(\mathbf{I}-\beta_j\mathbf{k}_j\mathbf{k}_j^\top)$，末项为 $\mathbf{v}_j$；但 Eq (1) 的转移是 $(\mathbf{I}-\beta_j\mathbf{k}_j\mathbf{k}_j^\top)\operatorname{Diag}(\alpha_j)$，且外层求和下标是 $i$、$\mathbf{k}_i$ 按 $i$ 索引。标量门时 $\alpha$ 与 Householder 可交换，逐通道门后不可交换；按 Eq (1) 应写 $(\mathbf{I}-\beta_j\mathbf{k}_j\mathbf{k}_j^\top)\mathbf{A}_j$ 与 $\mathbf{v}_i$。Table 6 的 KDA 行同样把 $\operatorname{Diag}(\alpha_s)$ 放在 Householder 左侧，且表注明说省略归一化项与 $\beta_t$。笔记已改为 Eq (1) 的顺序，并加一段逐条说明原文排版；写入强度 $\beta_i$ 的省略也一并注明，避免把 Eq (12) 当成逐项精确的 KDA 输出。
+3. **前置知识 ⑦ 的 MLA cache 说法过窄**：带 RoPE 的 MLA 推理时缓存「低秩 latent + 解耦 RoPE key」两份，只有 NoPE 的 MLA（本篇）才只剩 latent；已补这一限定，避免把「MLA 只缓存 latent」当成通用事实。
+4. **UT 求逆的复杂度**：原文 Eq (13) 的第三项是 $TC^2$；按块数 $T/C$ 反推，每块的求逆是 $O(C^3)$，不是笔记原写的 $O(C^2)$。已改为「每块 $O(C^3)$（整段 $TC^2$）」，与 Eq (13) 一致。
+5. **MoE 激活数**：原文 §5.4 p9 写 "activates 8 out of 256 experts, including one shared expert"，即 8 个含 1 个共享、路由激活 7 个；符号表原写「$N_r=256$（激活 8）」容易被读成 8 个路由，已改为「激活 8 个专家，含 1 个共享，故路由激活 7 个」。
+6. **符号表补漏**：数据流里的 $\operatorname{ShortConv}$ 原未定义，已注明是 GDN 式 depthwise 短卷积（核宽原文未给）；Eq (9) 读法里把打分矩阵临时记作 $\mathbf{A}$，与符号表的 $\mathbf{A}_{[t]}$、$\mathbf{A}_j$ 冲突，已改为直接写 $(\Gamma\odot\mathbf{Q})(\mathbf{K}/\Gamma)^\top$。
+
+**仍无法确认**：Eq (12) 的示意图性质（是否还有其它省略项）原文未逐项声明；Table 6/7 未逐格渲染核对（沿用前轮）。
+
+## 2026-11-29 第三轮独立审计
+
+**基准**：arXiv:2510.26692v2（28 页），PDF sha256 `e2e23a449fc9bb27e34e783d20b2e6cd0f1ac67d58efdc0479c03c54db956a17`。重新打开 PDF，不复用前两轮结论。
+
+**范围**：Eq (1)–(12) 全部 `math` 块与关键行内公式、符号表、前置知识 ①–⑦、Table 1 / 3 / 4 / 5 与 §6.3 的数值。
+
+**逐项核对**：
+
+- Eq (1) p4：$(\mathbf{I}-\beta_t\mathbf{k}_t\mathbf{k}_t^\top)\operatorname{Diag}(\alpha_t)\mathbf{S}_{t-1}+\beta_t\mathbf{k}_t\mathbf{v}_t^\top$、$\mathbf{o}_t=\mathbf{S}_t^\top\mathbf{q}_t$。
+- Eq (2)：$\mathbf{P}^r$ 的 $\prod_{i=1}^{r}$、$\mathbf{H}^r$ 的 $\sum_{i=1}^{r}$ 与内层 $\prod_{j=i+1}^{r}$。
+- Eq (3)：$\mathbf{P}=\operatorname{Diag}(\gamma^r)-\sum_{i=1}^{r}\operatorname{Diag}(\gamma^{i\to r})\mathbf{k}^i\mathbf{w}^{i\top}$、$\mathbf{H}=\sum_{i=1}^{t}$（原文排版为 $t$，笔记按 $r$）。
+- Eq (4)(5)：$\mathbf{w}^r$、$\mathbf{u}^r$ 的标量系数 $\mathbf{k}^{i\top}\operatorname{Diag}(\gamma^{i\to r})\mathbf{k}^r$。
+- Eq (6)(7)：$\mathbf{M}$、$\mathbf{W}$、$\mathbf{U}$。
+- Eq (8)(9)：块末状态、inter / intra-chunk、$\operatorname{Tril}$ 含对角、$K/\Gamma$。
+- Eq (10)：输出门。
+- Eq (11)(12)：RoPE 累积积与 KDA 的 $(\mathbf{I}-\beta_j\mathbf{k}_j\mathbf{k}_j^\top)\mathbf{A}_j$ 顺序、$\mathbf{v}_i$；原文的 $\mathbf{A}_j(\cdots)$ 与 $\mathbf{v}_j$ 已在笔记中逐条标注。
+- Eq (13)(14)：$6Td_h^2+3TCd_h+TC^2$、$2T^2d_h$、$T\approx496$。
+- Table 1 / 3 / 4 / 5：3:1 消融 5.65 / 5.77 / 5.66 / 5.70 / 5.82、5.67 / 5.81 / 5.70；base 14 项 12 最优、MATH 并列、EvalPlus 60.2 vs 63.1；SFT 12 项 9 最优；Table 5 的 54.5 / 52.2 / 51.2 / 51.8。
+- §6.3：1.16×、0.0536 vs 0.0527。
+
+**修正**：
+
+1. **Eq (1) 读法方向**：原文是 $(\mathbf{I}-\beta_t\mathbf{k}_t\mathbf{k}_t^\top)\operatorname{Diag}(\alpha_t)\mathbf{S}_{t-1}$，$\operatorname{Diag}(\alpha_t)$ 在 $\mathbf{S}_{t-1}$ 左侧；原写「紧贴在 $\mathbf{S}_{t-1}$ 右侧」，已改为「左侧」。
+2. **§6.2 的 DPLR 对应**：原文的 DPLR 模板写 $+\mathbf{k}_t\mathbf{v}_t^\top$，而 Eq (1) 与 §6.2 的改写式写 $+\beta_t\mathbf{k}_t\mathbf{v}_t^\top$；原写「两式代数等价」，已改为「两式的**转移矩阵**等价」，并注明写入项差 $\beta_t$、按 Eq (1) 应保留 $\beta_t$。这是原文对应关系自身的省略，笔记此前把「转移矩阵等价」扩大成了「整式等价」。
+3. **成本账量纲**：Eq (13) 是「长度 $T$ 的序列（单 head）」的 FLOPs，不是每 token；原写「每 token 成本 $6Td_h^2+3TCd_h+TC^2$」，与 $2T^2d_h$ 的比较口径不一致，已改为「每序列成本（单 head、序列长 $T$）」。
+
+**仍无法确认**：Eq (12) 的示意图性质（是否还有其它省略项）；$\Gamma^{i\to C}$ 在 Eq (8) 的行 / 列语义——原文 §2.1 的「按行堆叠 $\gamma^i,\dots,\gamma^j$」与 Listing 8b 第 27–29 行实际使用的 $\gamma^{i\to C}$ 不完全一致；本轮只确认笔记 Eq (8) 的读法与 Listing 8b 相符，未改符号表。

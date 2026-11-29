@@ -116,47 +116,96 @@ Pareto 前沿本来就是一个集合，不是一个点。作者让 planner 按�
 
 | 符号 | 含义 | 维度 / 取值 |
 | --- | --- | --- |
-| $h$ | 一个 harness：prompts、tools/skills、memory、hooks、verification policies 的运行时组合 | 候选的最小单位 |
+| $h$ | 一个 harness：prompts/instructions、tools 与 skills、context/memory、hooks、verification policies 的运行时组合 | 候选的最小单位；只改它，不改模型权重 |
 | $\mathcal{H}$ | 所有合法 harness 的集合 | 原文未单独定义；按上下文理解为搜索空间 |
-| $h_0$ | 初始 harness（seed） | 第 1 轮唯一候选，也是 pass rate floor 的基准 |
-| $\mathrm{PR}(h)$ | harness $h$ 的 pass rate | 百分比；验证集上记 $\mathrm{PR}_{\mathrm{val}}$，最终在 held-out test 上评测 |
-| $C(h)$ | 每任务平均执行成本 | 美元 / 任务；验证集上记 $C_{\mathrm{val}}$，按 token 用量与公开价格换算 |
-| $L(h)$ | 平均执行时间 | 秒；辅助指标 |
-| $\tau_h(x)$ | harness $h$ 在任务 `x` 上的轨迹 | 工具调用、环境反馈、最终产物 |
-| $z(h,x)$ | 单个（harness，任务）对的轨迹诊断 | problem、影响、来源与证据（文件路径 + 事件区间） |
-| $z(h)$ | 跨任务聚合后的诊断 | 超过 64K token 时摘要 |
-| $\mathrm{Diff}(h_i,h_k)$ | 两个候选之间的代码 diff | planner 的输入之一 |
-| $A_t$ | 第 $t$ 轮开始时的候选集 | 初始只有 $h_0$ |
-| $\tilde{\mathcal{C}}_t$ | 第 $t$ 轮参与评估与过滤的候选池 | 原文未定义；按上下文理解为父候选加本轮新生成的候选 |
-| $\tilde{\mathcal{A}}_{t+1}$ | 过滤后的 Pareto 候选集 | 每轮最多保留 3 个 |
+| $h_0$ | 初始 harness（seed） | 第 1 轮唯一候选；实验里是 Vanilla Codex / Claude Code harness；pass floor 的基准 |
+| $x$ | 一个任务 | 训练、验证或测试任务 |
+| $D_{\mathrm{train}},D_{\mathrm{val}},D_{\mathrm{test}}$ | 训练、验证、测试任务集 | $D_{\mathrm{train}}$ 是 10 个任务的 coreset；$D_{\mathrm{test}}$ 只在演化结束后使用 |
+| $\tau_h(x)=\mathrm{Solve}(h,x)$ | harness $h$ 在任务 $x$ 上的轨迹 | 工具调用、环境反馈、最终产物 |
+| $\mathrm{Pass}(\tau_h(x))$ | 任务级通过指示 | $\{0,1\}$；演化中用 $S(x)$ 判，最终用官方测试 |
+| $\mathrm{PR}(h)$ | pass rate（任务级通过比例） | 验证集上记 $\mathrm{PR}_{\mathrm{val}}$ |
+| $c_h(x)$ | 单个任务的执行成本 | 美元；按 token 用量与公开价格换算 |
+| $C(h)$ | 每任务平均执行成本 | 美元 / 任务；验证集上记 $C_{\mathrm{val}}$ |
+| $\ell_h(x),L(h)$ | 单任务延迟、平均延迟 | 秒；辅助指标，不进入目标 |
+| $m_h^{t,g}(x)$ | 第 $t$ 轮第 $g$ 次 rollout 的指标向量 | $(\mathrm{Pass},c,\ell)$ |
+| $m(h),m_{\mathrm{val}}(h)$ | 训练集聚合指标、验证集指标 | $m_{\mathrm{val}}=(\mathrm{PR}_{\mathrm{val}},C_{\mathrm{val}},L_{\mathrm{val}})$ |
+| $z(h,x)$ | 单个（harness，任务）对的轨迹诊断 | 问题、影响、来源与证据（文件路径 + 事件区间） |
+| $z(h)$ | 跨任务聚合后的诊断 | $\bigcup_{x}z(h,x)$；超过 64K token 时摘要 |
+| $h_i^t$ | 第 $t$ 轮第 $i$ 个父候选 | $h_i^t\in A_t$ |
+| $\mathrm{Diff}(h_i^t,h_k^t)$ | 两个候选之间的代码 diff | planner 的跨候选证据 |
+| $A_t$ | 第 $t$ 轮开始时的候选集 | $A_0=\{h_0\}$；每轮至多 3 个 |
+| $I_j$ | 第 $j$ 条演化指令 | $j=1,2,3$ 分别为成本优先、平衡、性能优先 |
+| $p_j(h_i^t)$ | 按 $I_j$ 为 $h_i^t$ 生成的计划 | 说明改哪些组件、怎么改、预期影响 |
+| $\tilde h_{i,j}^t$ | editor 按计划实现出的新候选 | 可执行 harness；独立 workspace + Git commit |
+| $C_t$ | 本轮新生成的候选集 | $\lvert C_t\rvert\le 3\lvert A_t\rvert$ |
+| $\tilde{\mathcal{C}}_t$ | 参与评估与过滤的候选池 | $A_t\cup C_t$ |
+| $\tilde{\mathcal{A}}_{t+1}$ | 过滤后的 Pareto 候选集 | 不截断；截断由 Eq (9) 每模式选 1 个完成 |
 | $\prec$ | Pareto 支配关系 | $h'\prec h$：两项都不差且至少一项更好 |
-| $P_{\max},P_{\min}$ | 过滤后候选池里验证 pass rate 的最大 / 最小值 | 归一化用的极值 |
-| $C_{\max},C_{\min}$ | 同上，每任务成本 | 归一化用的极值 |
+| $P_{\max},P_{\min}$ | 过滤后候选池里验证 pass rate 的最大 / 最小值 | Eq (8) 的归一化极值 |
+| $C_{\max},C_{\min}$ | 过滤后候选池里每任务成本的最大 / 最小值 | Eq (8) 的归一化极值 |
 | $d_{\mathrm{perf}},d_{\mathrm{cost}}$ | 性能、成本的归一化偏差 | $[0,1]$ |
-| $\alpha_m,\beta_m$ | 模式 $m$ 的性能 / 成本权重 | lite $(1,2)$、medium $(1,1)$、heavy $(2,1)$ |
+| $\alpha_m,\beta_m$ | 模式 $m$ 的性能 / 成本权重 | lite $(1,2)$、medium $(1,1)$、heavy $(2,1)$；全程固定 |
 | $J_m(h)$ | 模式 $m$ 的加权平方距离 | 越小越好 |
 | $h_m^{t+1}$ | 第 $t+1$ 轮模式 $m$ 选中的 harness | $m\in\{\text{lite},\text{medium},\text{heavy}\}$ |
-| $G$ | 每个候选在每个训练任务上的独立 rollout 次数 | $G=3$ |
-| $S(x)$ | 任务 `x` 的生成测试集 | 演化全程固定，约 10 个可执行用例 |
-| $k$ | DPP coreset 的任务数 | $k=10$，$\varepsilon=0.1$、$\theta=0.7$ |
+| $T$ | epoch 上限 | 3（TB2、SWE-Pro）/ 4（ProgramBench） |
+| $G$ | 每个候选在每个训练任务上的独立 rollout 次数 | $G=3$；验证集评估只跑 1 次 |
+| $S(x)$ | 固定生成测试集 | 每个任务 10 个可执行用例；演化全程不变 |
+| $U=\{1,\dots,M\}$ | coreset 选择的候选任务索引集 | $M$ 为候选任务数 |
+| $r_i,\phi_i,u_i$ | 任务 $i$ 的难度分、失败模式指纹、指纹的单位归一化嵌入 | $r_i\in[0,10]$；$u_i$ 的维数原文未给 |
+| $S_{ij}$ | 指纹嵌入的余弦相似度（与测试集 $S(x)$ 同名但不同物） | $u_i^\top u_j$ |
+| $q_i,w_i$ | 难度权重、核权重 | $q_i=\max(r_i/10,\varepsilon)$ |
+| $\varepsilon,\theta,\alpha$ | DPP 超参 | $\varepsilon=0.1$、$\theta=0.7$、$\alpha=\theta/[2(1-\theta)]$ |
+| $K$ | difficulty-weighted DPP 核 | $\mathrm{diag}(w)\,S\,\mathrm{diag}(w)$ |
+| $Y,k$ | coreset 子集及其大小 | $k=10$ |
+
+### 前置知识：读懂本节所需的背景
+
+**① harness 与「冻结模型、只改 harness」。** harness 是管理基础模型与环境交互的软件运行时层，包含 prompts/instructions、tools 与 skills、context/memory 机制、hooks 和 verification policies（§3，p2–3）。本文的设定是模型固定、不训练权重（Figure 1 标注 “Frozen model”），演化只改 harness 的代码与配置；因此同一任务上的表现与 token 花费差异归因于 harness，而不是模型更新。直觉：改的是「操作规程」，不是「大脑」。*本笔记补充（前置）；原文 §1、§3 有定义，以原文为准。*
+
+**② RHO 前代与它被替换的部分。** RHO（Pan et al., 2026a，本文主 baseline）同样 label-free：不给 ground-truth 解、官方测试或 grader，用 LLM 读执行轨迹并**按自偏好比较候选**，再用 best-of-N 选一个进入下一轮；目标是 pass rate，范围是 skills + tools，只跑单轮（Table 1，p3；§5.1，p7）。本文沿用它的 DPP 训练 coreset 与 label-free 前提，以及「从轨迹诊断出发修改 harness、再重跑」的总体循环；区别在于本篇把打分换成固定生成测试、把「选一个」换成 Pareto 过滤 + 三档选择、把单轮换成多轮，并用 analyzer / planner / editor 三个角色执行修改（§4.1–4.3）。*本笔记补充（前置）；RHO 的实现细节本篇未展开，此处只按本篇描述概括。*
+
+**③ DPP 训练 coreset。** 为了不让轨迹收集与诊断失控，训练任务先用 DPP 选 10 个并固定（§4.1、§A.1）。给每个候选任务一个难度分 $r_i\in[0,10]$ 和去掉项目名的失败模式指纹 $\phi_i$，用指纹嵌入的余弦相似度乘难度权重构造核；$k$-DPP 给每个 $k$ 元子集一个正比于 $\det(K_Y)$ 的概率，所以「难且彼此不相似」的子集概率高。实际不采样，而是贪心每次加入使行列式最大的任务（§A.1，Eq (10)–(12)，p13）：
+
+```math
+S_{ij}=u_i^\top u_j,\quad q_i=\max(r_i/10,\varepsilon),\quad
+w_i=\Bigl(q_i/\max_j q_j\Bigr)^{\alpha},\quad \alpha=\frac{\theta}{2(1-\theta)},\quad K=\mathrm{diag}(w)\,S\,\mathrm{diag}(w)
+```
+
+```math
+\Pr\nolimits_k(Y)=\frac{\det(K_Y)}{\sum_{Z\subseteq U,\ |Z|=k}\det(K_Z)}
+```
+
+```math
+i_s=\arg\max_{i\in U\setminus Y_s}\det\bigl(K_{Y_s\cup\{i\}}\bigr),\qquad Y_{s+1}=Y_s\cup\{i_s\},\qquad Y_0=\varnothing
+```
+
+逐项读法：$S_{ij}$ 是失败模式相似度，$q_i$ 把难度压到 $[\varepsilon,1]$，$w_i$ 是难度权重（$\theta$ 越大权重越尖），$K$ 把相似度按难度缩放；Eq (11) 的 $k$-DPP 给每个 $k$ 元子集一个正比于 $\det(K_Y)$ 的概率，$\det(K_Y)$ 同时奖励「覆盖不同失败模式」和「选难任务」。实际不采样，而是按 Eq (12) 从空集开始贪心加 10 次得到 $Y_{10}$。*本笔记补充（前置）；公式与超参取自原文 §A.1，沿用 RHO。*
+
+**④ 双目标、Pareto 支配与三档。** 两个目标存在权衡：pass rate 越高越好，每任务平均成本越低越好；Eq (1) 把 $\mathrm{PR}$ 取负后写成「同时最小化」。$h'\prec h$ 表示 $h'$ 在两项上都不差、且至少一项严格更好；Pareto 前沿是不被任何候选支配的集合（§4.3，p6）。三档的选取发生在 Pareto 过滤**之后**：先对前沿内的候选算归一化偏差，再用三组偏好权重各做一次 $\arg\min$，得到 lite / medium / heavy 三个部署点。它不是对**原始** pass rate 与美元成本直接加权排序——加权发生在归一化偏差的平方上，且 $\arg\min$ 只在过滤后的 Pareto 集内进行，所以选出的点一定在前沿上（§4.3、§A.2、Eq (9)）。直觉：前沿是一张「可选菜单」，三档是按预算从菜单里各挑一个最合口味的点。*本笔记补充（前置）；原文 §4.3 有定义。*
+
+**⑤ 固定生成测试与留出评估。** 演化阶段拿不到官方测试与 ground truth（否则等于把评测答案交给搜索），所以先用初始 harness 的轨迹给每个训练/验证任务合成一套可执行测试 $S(x)$，生成一次后全程固定；候选在验证集上用同一套 $S(x)$ 打分，演化全部结束后才在 held-out $D_{\mathrm{test}}$ 上用官方测试评测（§4.2–4.3，Eq (6)，p6）。固定保证不同轮次、不同候选的分数可比；留出保证选择过程没有看过最终评测。直觉：尺子不能跟着被测对象一起变。*本笔记补充（前置）；原文 §4.2–4.3 有说明。*
+
+**⑥ 为什么把成本接进选择，而不是只比分数。** 如果只在最后报告成本，搜索会朝「多探索、多验证」漂，因为那通常能提 pass rate，成本只是事后账单；把 $C_{\mathrm{val}}$ 放进过滤与选择，一个「同样 pass 但更贵」的候选才会被支配掉。直觉：不进目标函数的量，会在优化过程中被当成免费的。*本笔记补充（前置）。*
 
 ### 一轮演化的数据流
 
-本笔记按 §4.1 与 Algorithm 1（p5）整理；Algorithm 1 第 17 行是「每轮在所有验证任务上评估每个候选」，也是演化开销的主要来源。
+本笔记按 §4.1、§4.2 与 Algorithm 1（p5）整理；轮次记作 epoch，$T$ 是上限。Algorithm 1 第 17 行是「每轮在所有验证任务上评估每个候选」，也是演化开销的主要来源。
 
-1. **选训练 coreset**：用 DPP 核从训练任务里选 10 个，兼顾难度与多样性；选一次，之后固定（§4.1、§A.1）。
-2. **维护候选集**：第 $t$ 轮候选集为 $A_t$，初始只有 $h_0$。
-3. **并行 rollout**：每个候选在每个训练任务上独立跑 $G=3$ 次，得到轨迹与指标向量（pass、cost、latency）（§4.2）。
-4. **轨迹诊断**：trajectory analyzer 联合看这 3 条轨迹，输出问题、影响、来源与证据；跨任务聚合为 $z(h)$（§4.2、Eq. 2）。
-5. **计划与编辑**：planner 按三条 instruction 各出一份计划，editor 在独立 workspace 里实现并 commit 到 Git；每个父候选产生 3 个新候选（§4.2、Eq. 3–5）。
-6. **评估与选择**：在验证集上用固定的生成测试评估「父候选 + 新候选」，先设 pass floor，再做 Pareto 过滤，最后按加权平方距离选出 lite / medium / heavy（§4.3、Eq. 7–9）。
-7. **最终评测**：多轮结束后冻结 harness，只在 held-out test 上跑官方评测（§4.2、§4.3）。
+1. **选训练 coreset**：用 DPP 从候选任务里选 $k=10$ 个，选一次后全程固定；官方测试与验证结果都不参与选择（§4.1、§A.1）。
+2. **建立 pass floor**：先用 $h_0$ 在 $D_{\mathrm{val}}$ 上跑一遍固定测试，把 $\mathrm{PR}_{\mathrm{val}}(h_0)$ 固定为 floor（Algorithm 1 第 3 行）；之后每轮沿用同一个数，不重算。
+3. **维护候选集**：$A_0=\{h_0\}$；每轮结束后 $A_{t+1}$ 由三个模式的选中者组成，所以 $|A_t|\le 3$。
+4. **训练 rollout**：每个父候选 $h\in A_t$ 在每个训练任务 $x\in D_{\mathrm{train}}$ 上独立跑 $G=3$ 次，得到轨迹 $\tau_h^{t,g}(x)$ 与指标向量 $m_h^{t,g}(x)$（§4.2、Algorithm 1 第 7 行）。
+5. **轨迹诊断**：analyzer 联合看同一任务的 3 条 rollout，输出 $z(h,x)$，再跨任务聚合成 $z(h)$；超过 64K token 时摘要（Eq (2)，§4.2）。
+6. **计划与编辑**：每个父候选并行生成 3 份计划 $p_j(h_i^t)$（$j=1,2,3$ 对应 $I_1/I_2/I_3$），editor 在独立 workspace 实现并 commit，得到 $\tilde h_{i,j}^t$；新候选集 $C_t$ 与父候选合并成评估池 $\tilde{\mathcal{C}}_t=A_t\cup C_t$（Eq (3)–(5)）。
+7. **验证集评估**：池里每个候选在**每个验证任务上只跑 1 次**（不是 $G=3$），用固定的 $S(x)$ 判 pass，聚合出 $m_{\mathrm{val}}(h)=(\mathrm{PR}_{\mathrm{val}},C_{\mathrm{val}},L_{\mathrm{val}})$（§4.3、§A.2）。
+8. **过滤与选择**：先删掉低于 floor 的和被 Pareto 支配的（Eq (7)），再对同一个前沿按三组权重各选一个（Eq (8)–(9)），得到 $h^{t+1}_{\text{lite}},h^{t+1}_{\text{medium}},h^{t+1}_{\text{heavy}}$；它们组成 $A_{t+1}$，$t\leftarrow t+1$（Algorithm 1 第 18–20 行）。
+9. **最终评测**：$t=T$ 后冻结 harness，只在 $D_{\mathrm{test}}$ 上用官方测试评测（§4.3、Algorithm 1 第 22 行）。
 
 ### 四个角色
 
 - **Trajectory analyzer**：对每个候选 $h$ 与任务 `x` 联合分析 $G$ 条 rollout，而不是只看一条；输出 $z(h,x)$ 含 problem、对 performance / cost 的影响、来源与证据（轨迹摘要或片段、文件路径、相关事件范围）。跨任务聚合时超过 64K token 会摘要。
-- **Evolution planner**：对每个候选出三份计划，分别由 `I1`（优先降平均执行成本，但明确不许靠跳过必要工作、放弃困难任务或弱化验证来省账单）、`I2`（改进 trade-off，而不是把另外两个方向平均一下）、`I3`（优先提成功率，把额外计算投到能解决真实失败的地方）引导。planner 能看到诊断、指标与候选之间的 diff，但默认不给完整轨迹；验证集与测试集对它隐藏，避免 benchmark leakage。
-- **Harness editor**：按计划在独立 workspace 修改候选，产出可执行的新 harness，并 commit 到 Git 以便追踪 / 回滚；每个父候选的 3 份计划对应 3 个新候选。
+- **Evolution planner**：对每个候选出三份计划，分别由 `I1`（优先降平均执行成本，但明确不许靠跳过必要工作、放弃困难任务或弱化验证来省账单）、`I2`（改进 trade-off，而不是把另外两个方向平均一下）、`I3`（优先提成功率，把额外计算投到能解决真实失败的地方）引导。planner 能看到诊断、指标与候选之间的 diff，但默认不给完整轨迹；验证集与测试集对它隐藏，避免 benchmark leakage。原文没有把 $I_j$ 与部署档位硬绑定：$I_j$ 只定搜索方向，档位由 Eq (9) 的权重决定（§4.2–4.3）。
+- **Harness editor**：按计划在独立 workspace 修改候选，产出可执行的新 harness，并 commit 到 Git 以便追踪 / 回滚；每个父候选的 3 份计划对应 3 个新候选（Eq (4)）。
 - **Test synthesizer**：对每个训练 / 验证任务 `x`，从任务描述与初始轨迹 $\tau_{h_0}(x)$ 生成 $S(x)$ 并固定。实现上是一次 Codex 调用：写 10 个可执行测试用例，用冻结的 Empty 产物做执行诊断，再自审；产物包括 `test_generated.py`、`case_manifest.json`、`coverage.json`、`repair-log.json`、`self-review.json`（§C.3、Listings 4–6）。
 
 ### 优化目标：原文 Eq (1)
@@ -166,7 +215,53 @@ Pareto 前沿本来就是一个集合，不是一个点。作者让 planner 按�
 \quad \text{s.t.}\quad \mathrm{PR}(h)\ge \mathrm{PR}(h_0).
 ```
 
-**逐项读法**：两个目标放在一个向量里，$\mathrm{PR}$ 取负号，是为了让「同时最小化」在字面上成立——pass rate 越高、成本越低越好。约束 $\mathrm{PR}(h)\ge \mathrm{PR}(h_0)$ 挡住「用降质换便宜」的候选，保证任何被部署的 harness 不弱于起点。注意这是对**被部署 harness** 的约束，不约束演化过程本身花多少钱；作者也不返回单个最优解，而是返回 Pareto 前沿上的三个代表点（§3）。
+**逐项读法**：两个目标放在一个向量里，$\mathrm{PR}$ 取负号，是为了让「同时最小化」在字面上成立——pass rate 越高、成本越低越好。约束 $\mathrm{PR}(h)\ge \mathrm{PR}(h_0)$ 挡住「用降质换便宜」的候选，保证任何被部署的 harness 不弱于起点。注意 Eq (1) 的 $\mathrm{PR}$ 按 §3 定义在 $D_{\mathrm{test}}$ 上；演化中看不到测试集，所以实现把同一约束搬成 Eq (7) 的 $\mathrm{PR}_{\mathrm{val}}(h)\ge\mathrm{PR}_{\mathrm{val}}(h_0)$，floor 在演化开始时用 $h_0$ 算一次。约束只针对**被部署 harness** 的质量，不约束演化过程本身花多少钱；作者也不返回单个最优解，而是返回 Pareto 前沿上的三个代表点（§3、§4.3）。
+
+### 诊断：原文 Eq (2)
+
+```math
+z(h,x)=\mathrm{Analyzer}\Bigl(x,\bigl\{(\tau_h^{t,g}(x),\,m_h^{t,g}(x))\bigr\}_{g=1}^{G}\Bigr),
+\qquad
+m_h^{t,g}(x)=\bigl(\mathrm{Pass}_h^{t,g}(x),\,c_h^{t,g}(x),\,\ell_h^{t,g}(x)\bigr)
+```
+
+**逐项读法**：$G=3$，$g$ 是一次 rollout 的下标；analyzer 拿到同一任务的 3 条轨迹**和** 3 组指标，而不是一条，用来压住单次执行的随机性。$\mathrm{Pass}$ 用固定的 $S(x)$ 判，$c$、$\ell$ 记录该次执行的 token 成本与 wall-clock。输出 $z(h,x)$ 含（1）问题、（2）对性能与成本的影响、（3）来源与证据（轨迹摘要或片段、轨迹文件路径、相关事件区间）；跨任务聚合为 $z(h)=\bigcup_{x\in D_{\mathrm{train}}}z(h,x)$，超过 64K token 时由 analyzer 摘要（§4.2，p4–5）。
+
+### 计划与编辑：原文 Eq (3)–(5)
+
+```math
+p_j(h_i^t)=\mathrm{Plan}\Bigl(I_j,\,h_i^t,\,z(h_i^t),\,m(h_i^t),\,\{(\mathrm{Diff}(h_i^t,h_k^t),\,z(h_k^t),\,m(h_k^t))\}_{k\ne i}\Bigr)
+```
+
+**逐项读法**：$h_i^t$ 是第 $t$ 轮第 $i$ 个父候选，$I_j$ 是三条指令之一，$z(h_i^t)$ 与 $m(h_i^t)$ 是它自己的诊断和指标；后面那组是**跨候选证据**——与同轮其他候选的 diff、对方诊断与指标，让 planner 看出哪些机制有效、哪些瓶颈还在。计划要说明改哪些组件、怎么改、预期对性能与成本的影响；默认不给完整轨迹，planner 可沿诊断里的文件路径自查；验证集与测试集对它隐藏（§4.2）。
+
+```math
+\tilde h_{i,j}^t=\mathrm{Edit}\bigl(h_i^t,\,z(h_i^t),\,p_j(h_i^t)\bigr),\quad j=1,2,3,
+\qquad
+C_t=\bigcup_{i=1}^{|A_t|}\{\tilde h_{i,1}^t,\tilde h_{i,2}^t,\tilde h_{i,3}^t\},\quad \tilde{\mathcal{C}}_t=A_t\cup C_t
+```
+
+**逐项读法**：editor 按「父 harness + 诊断 + 计划」改文件，三份计划各在独立 workspace 实现、commit 到 Git（可追踪 / 回滚），产物仍是可执行 harness。$C_t$ 是 $|A_t|\times 3$ 个新候选的并集；$\tilde{\mathcal{C}}_t$ 再把父候选放回池里一起评估，所以新候选必须在前沿上真的站得住，而不是靠「新」取胜。按定义 $|A_t|\le3$，故 $|C_t|\le9$、$|\tilde{\mathcal{C}}_t|\le12$（本笔记按定义推算）。
+
+### 固定生成测试：原文 Eq (6)
+
+```math
+S(x)=\mathrm{TestSynth}\bigl(x,\,\tau_{h_0}(x)\bigr),\qquad x\in D_{\mathrm{train}}\cup D_{\mathrm{val}}
+```
+
+**逐项读法**：输入只有公开任务描述 $x$ 和初始 harness 在该任务上的轨迹 $\tau_{h_0}(x)$，不含 ground truth、官方测试或 grader；$D_{\mathrm{test}}$ 的任务不生成测试。每个任务恰好 10 个 `unittest` 用例（`test_generated.py` 的 0001–0010），另出 `case_manifest.json`、`coverage.json`、`repair-log.json`、`self-review.json` 四份元数据；生成时在冻结的 Empty 产物上跑一遍做执行诊断（fresh container，工具只返回 synthetic diagnostics，不把 Empty 当答案），并在同一次 Codex 调用内自审（§C.3，Listings 4–6）。$S(x)$ 生成一次后对所有轮次、所有候选固定，这是候选之间可比的前提。
+
+### 指标聚合：§3（p3），原文无编号
+
+```math
+\mathrm{PR}(h)=\frac{1}{|D|}\sum_{x\in D}\mathrm{Pass}(\tau_h(x)),
+\qquad
+C(h)=\frac{1}{|D|}\sum_{x\in D}c_h(x),
+\qquad
+L(h)=\frac{1}{|D|}\sum_{x\in D}\ell_h(x)
+```
+
+**逐项读法**：三项都是**任务级平均**，不是 token 总数，也不是跨 benchmark 池化；$D$ 在报告时是 $D_{\mathrm{test}}$，在演化中是 $D_{\mathrm{val}}$，此时 $\mathrm{Pass}$ 换用 $S(x)$ 判、每个候选每任务只跑 1 次，记作 $\mathrm{PR}_{\mathrm{val}},C_{\mathrm{val}},L_{\mathrm{val}}$（§3、§4.3、§A.2）。单任务成本按该任务所有模型调用的 uncached input、cached input、output token 分别乘对应单价后求和；原文只给价格表（Table 4，p14），没给展开式，这里不重复列单价。
 
 ### Pareto 过滤：原文 Eq (7)
 
@@ -177,7 +272,7 @@ Pareto 前沿本来就是一个集合，不是一个点。作者让 planner 按�
 \ \wedge\ \nexists h'\in\tilde{\mathcal{C}}_t:\ h'\prec h\right\}.
 ```
 
-**逐项读法**：先从候选池 $\tilde{\mathcal{C}}_t$ 里删掉验证 pass rate 低于 $h_0$ 的（floor），再删掉被支配的。$h'\prec h$ 表示 $h'$ 在 pass rate 与成本两项上都不比 $h$ 差、且至少一项更好，所以保留下来的每个候选都「有人要」——想更便宜就选它，想更准也选它，找不到一个全面更好的替代。$P$、$C$ 都用验证集与生成测试测，不是官方评测。过滤后若不足 3 个不同 harness，实际保留更少（Figure 3 脚注 2）。
+**逐项读法**：先从候选池 $\tilde{\mathcal{C}}_t$ 里删掉验证 pass rate 低于 $h_0$ 的（floor），再删掉被支配的。$h'\prec h$ 表示 $h'$ 在 pass rate 与成本两项上都不比 $h$ 差、且至少一项更好，所以保留下来的每个候选都「有人要」——想更便宜就选它，想更准也选它，找不到一个全面更好的替代。$\mathrm{PR}_{\mathrm{val}}$、$C_{\mathrm{val}}$ 都用验证集与固定生成测试测，不是官方评测。注意 $\tilde{\mathcal{A}}_{t+1}$ 本身没有截到 3 个：截断发生在下一步——三个模式各选 1 个，实际可能少于 3 个不同 harness（p6 脚注 2）。
 
 ### 归一化偏差：原文 Eq (8)
 
@@ -187,7 +282,7 @@ d_{\mathrm{perf}}(h)=\frac{P_{\max}-\mathrm{PR}_{\mathrm{val}}(h)}{P_{\max}-P_{\
 d_{\mathrm{cost}}(h)=\frac{C_{\mathrm{val}}(h)-C_{\min}}{C_{\max}-C_{\min}}.
 ```
 
-**逐项读法**：$P_{\max}$ / $P_{\min}$ / $C_{\max}$ / $C_{\min}$ 都是**当前过滤后候选池**里的极值，不是全局常数。$d_{\mathrm{perf}}$ 衡量「离池内最好 pass 差多远」，池内最好的候选为 0；$d_{\mathrm{cost}}$ 衡量「比池内最便宜贵多少」，最便宜的为 0。两者都压到 $[0,1]$，才能用一个标量相加而不会被「美元」和「百分点」的量纲差吃掉。副作用是分数只在本轮池内有意义：换一批候选，同一个 harness 的 $d$ 会变。若池内 pass 或成本全部相同（分母为 0），原文没有讨论这种 tie-breaking。
+**逐项读法**：$P_{\max}$ / $P_{\min}$ / $C_{\max}$ / $C_{\min}$ 都是**当前过滤后候选池**里的极值，不是全局常数。$d_{\mathrm{perf}}$ 衡量「离池内最好 pass 差多远」，池内最好的候选为 0；$d_{\mathrm{cost}}$ 衡量「比池内最便宜贵多少」，最便宜的为 0。两者都压到 $[0,1]$，才能在后面用一个标量相加而不会被「美元」和「百分点」的量纲差吃掉。副作用是分数只在本轮池内有意义：换一批候选，同一个 harness 的 $d$ 会变。若池内 pass 或成本全部相同（分母为 0），原文没有讨论这种 tie-breaking。
 
 ### 加权选择：原文 Eq (9)
 
@@ -197,18 +292,21 @@ J_m(h)=\alpha_m\,d_{\mathrm{perf}}(h)^2+\beta_m\,d_{\mathrm{cost}}(h)^2,
 h^{t+1}_m=\arg\min_{h\in\tilde{\mathcal{A}}_{t+1}} J_m(h).
 ```
 
-**逐项读法**：平方让偏离大的那一维更受惩罚，$J_m$ 因此像一个以「池内最好、池内最便宜」为原点的加权欧氏距离。$(\alpha_m,\beta_m)$ 编码部署偏好：lite 用 $(1,2)$，成本权重更大；medium 用 $(1,1)$；heavy 用 $(2,1)$，性能权重更大（§A.2）。三个模式各自做一次 $\arg\min$，所以同一个前沿上一次选出三个点，分别对应「愿为性能多付」「两头都要」「愿为省钱降一点」三种部署姿态。
+**逐项读法**：平方让偏离大的那一维更受惩罚，$J_m$ 因此像一个以「池内最好、池内最便宜」为原点的加权欧氏距离。这是**归一化偏差的加权平方距离**，不是对原始 pass rate 与美元成本直接加权求和：加权发生在归一化偏差的平方上，$\arg\min$ 又只在 $\tilde{\mathcal{A}}_{t+1}$ 内进行，所以选出的点一定在 Pareto 前沿上。$(\alpha_m,\beta_m)$ 编码部署偏好：lite 用 $(1,2)$，成本权重更大；medium 用 $(1,1)$；heavy 用 $(2,1)$，性能权重更大（§A.2），三组权重全程固定。三个模式各自做一次 $\arg\min$，所以同一个前沿上一次选出三个点，分别对应「愿为性能多付」「两头都要」「愿为省钱降一点」三种部署姿态；若不同模式选中同一个 harness，实际保留数会少于 3。
 
-### 未逐符号转写的公式与算法
+### 迭代轮数与候选预算（Algorithm 1）
 
-原文另用 Eq (2) 定义诊断输出 $z(h,x)$、Eq (3)–(5) 描述「计划 → 新候选」的映射、Eq (6) 固定生成测试 $S(x)$；这三组式子本笔记没有逐符号转写，只按 §4.2–4.3 的文字使用其含义。Algorithm 1（p5）与上面七步一致，其第 17 行明确要求每轮在**所有验证任务**上评估每个候选——这项开销不进入 Table 2 的成本口径。
+Algorithm 1（p5）与上面的九步一一对应。两处容易漏读的实现细节：(i) 第 17 行要求每个候选在**所有**验证任务上各评一次，验证集有多大就乘多少，这是演化开销的主项；(ii) 第 3 行的 floor 只算一次，之后各轮沿用同一个 $\mathrm{PR}_{\mathrm{val}}(h_0)$。按定义推算，每轮最多 3 个父候选、每个 3 份计划，故最多 9 个新候选、12 个候选进入评估；训练 rollout 是 $3\times|A_t|\times|D_{\mathrm{train}}|$ 次（$|D_{\mathrm{train}}|=10$），验证评估是 $|\tilde{\mathcal{C}}_t|\times|D_{\mathrm{val}}|$ 次。Terminal-Bench 2 与 SWE-Bench Pro 跑 $T=3$ 轮，ProgramBench 跑 $T=4$ 轮（§5.1）。论文报告的每任务成本只含评测时的任务执行，不含这些演化开销（§5.2）。
 
 ### 与已有方法的结构差异
 
-- **目标**：从单目标 pass rate 变为 pass rate + cost；输出从单个 harness 变为 lite / medium / heavy 的 Pareto 代表集。
-- **范围**：从 skills / tools 或 workflow 扩到完整 harness（instructions、skills、tools、hooks、verification rules）。
-- **反馈**：从 ground truth 或 LLM 自偏好改为 label-free 的固定生成测试。
-- **迭代**：从 RHO 的单轮变为多轮递归，每轮把选中的 harness 作为下一轮候选。
+- **目标与输出**：从单目标 pass rate、单个 harness，变为 pass rate + 成本的 Pareto 前沿，并输出 lite / medium / heavy 三个代表点（Table 1，p3）。
+- **选择器**：RHO 用 LLM 自偏好对候选轨迹做 best-of-N；本文改为固定生成测试给候选打分，再用 pass floor + Pareto 过滤 + 归一化加权平方距离选点。打分对象从「轨迹写得像不像成功」变成「产物过不过可执行测试」。
+- **范围**：RHO 是 skills + tools，AFlow 是 workflow，SkillMOO 是 skills；本文覆盖完整 harness（instructions、skills、tools、hooks、verification rules）。
+- **迭代**：RHO 单轮；本文多轮，父候选与子候选同池竞争，选中的三个 harness 进入下一轮。
+- **与 HarnessX / RRSI 的结构差别（本笔记对照，非原文对比）**：HarnessX 把 harness 拆成 typed primitives 再组合，本文不引入 primitive 层，直接在完整 harness 的代码与配置上编辑；RRSI 在提议与选择两侧加编辑预算、剪枝、噪声地板等正则约束来抑制演化过拟合，本文的约束只有 pass floor、Pareto 过滤和固定测试，没有额外的正则项。
+
+**延伸阅读**（只用于对照，读本节不需要它们）：RHO 原文 arXiv:2606.05922 是直接前代，本文对它的引用集中在 §2、§4.1、§5.1、§A.1；可组合 primitives 路线见 [HarnessX 笔记](../2606.14249-v3-harnessx/note.md)；正则化 RSI 路线见 [RRSI 笔记](../2609.24972-v3-rrsi/note.md)。
 
 ![Figure 1: HarnessPro 方法总览（v2 p4）](assets/figure1-overview.png)
 

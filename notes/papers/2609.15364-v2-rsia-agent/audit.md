@@ -329,3 +329,54 @@ T065 的最终 run 从 0 分到 1 分，作者却主动降级了它的证据力�
 - 原「一句话总结」→ 本文件同名节。
 
 读者版 `note.md` 新增的结构：符号表（原笔记无独立符号表）、DRS 循环的流程整理与逐项读法、「与已有方法的结构差异」表；公式仍只用原文已有的动作采样式与本笔记按 §4 文字整理的指标定义，未新增式号。
+
+## 2026-11-28 方法自足与公式复核
+
+- **PDF 校验**：`/tmp/opencode/pdfs/2609.15364-v2-rsia-agent.pdf`，pymupdf 读到 50 页、15,269,199 B，sha256 `00cec41255a0dac1100dcf997d3b73b1c06364420bab777a62d01b0aa1545092`，与 2026-11-17 记录一致。
+- **核对范围（页）**：§3.1 p4；§3.2 p5；§3.3 p5–6；§4.1 p6；Table A1 p21；§A.1 p21–22；§A.2 p22；§A.3 p22–23；Algorithm A1 p23；Prompt P3/P4 p25；P5/P6 p26；§C.1（指标）p27；§C.2 p27–28；§C.3 p28–29；§C.4 p29；§E 开头 p31；§E.1 p31；§E.3 p37–38；§E.6 p47–48。
+- **公式与流程核对**：
+  - **Eq (1)**（§2 Preliminary, p3）：条件项、转移项与原文一致——动作为 $a_t\sim\pi_\theta(\cdot\mid q,h_t,M)$，环境为 $(s_t,o_t)\sim\mathcal{E}(\cdot\mid s_{t-1},a_t)$。修正了笔记原先把它标成「§3 开头」的节号错误（原文 §3 没有编号公式）。
+  - **指标**（§C.1, p27，原文未编号）：$100\cdot\frac{1}{N}\sum_i s_i$ 与 $100\cdot\frac{1}{N}\sum_i\mathbf{1}\{s_i=1\}$ 的系数、求和范围、指示函数一致；笔记原标注「按 §4 文字整理」改为 §C.1 出处。
+  - **编号公式完整性**：逐页扫 p3–p12 右端 `(n)`，全文只有 Eq (1) 一个编号公式，没有漏抄的编号式。
+  - **Algorithm A1**（p23）：流程块按原文 1–7 步与 Guard 重写，补上 2(a)–(c) 的 wave/快照/串行合并、Step 4 的 `verifier_pass` 分支、Step 6 的回到 Step 3 与 `STALLED` 例外、Step 7 的冻结 hash 与无学习评估。确认参考流程**会在目标 $q$ 上反复练习**（Step 3/6；§E 开头 p31 "DRS includes practice on the target itself."），而 BRS 只在 Step 2(a) 拿 $q$ 当搜索方向，P3（p25）明确禁止 Phase 1 尝试未改动的目标。
+- **新增的前置知识**（`### 前置知识：读懂本节所需的背景`，7 条，全部标「本笔记补充（前置）」）：StructAgent 的 unified state + structured workflow（§3.1 复用，原文只在 §3.1 一段里概括）；grounded verdict 的含义；课程—执行—验证—记忆四环如何闭合；Voyager 自动课程 + 技能库；Reflexion 语言反馈；Partial/Binary 与「逐题替换」聚合口径；harness 固定 vs 改 harness。其中 Voyager、Reflexion 属外部背景：Voyager 在原文 [26] 只被一句带过，**Reflexion 在原文中未被点名**（§5 只有 "reflections" 与 [3,13,22,26]），已在正文注明。
+- **修正项**：
+  1. 动作采样块标题与出处：§3 → §2 Eq (1)（p3）。
+  2. 符号表补 $T$、$o_0$、$s_{t-1}$、$M_0$、题号 $i$、PASS/FAIL/UNVERIFIED；$h_t$ 改成原文定义 $(o_0,a_1,\dots,a_{t-1},o_{t-1})$；注明 $s_t$（状态）与 $s_i$（得分）不是同一符号。
+  3. Stage-1 写明「目标 query 只作 search direction，P3 禁止 Phase 1 尝试未改动目标」（P3, p25）；原句「BRS 仍以目标 query 为搜索方向」成立，但补上了机制与出处，避免被读成「不看目标」。
+  4. 新增 DRS 顺序差异说明：正文 §3.3 按「curriculum 先出题」叙述，§A.3 与 Algorithm A1 是「目标尝试先行、练习插在两次目标尝试之间」；本笔记以附录为准（§E.3 的案例顺序也如此）。
+  5. 新增 memory 写入/检索段落：distillation → reconciliation → 只提升完成的更新；检索无接口定义、由 actor 自选文件（§A.2、§E.1、§E.3）。
+  6. 指标节补「逐题替换、其余保留 baseline」的限定（§C.3、§C.4）。
+  7. 方法节末尾加「延伸阅读」（StructAgent/Voyager/Reflexion，另附本仓库 RRSI、Self-Harness 笔记），标明不是理解前提；前置里对前作的口气改为「对应/同一思路」而非「必须先读」。
+- **未改动**：主要结果、边界与局限的数字与结论。原文的 41 是「reported non-diagnostic RSI **results**」，不是 41 个任务；笔记原本即写「41 个 non-diagnostic RSI 结果」，核对无误，未改。
+- **仍无法确认**：StructAgent 的字段级设计（未读 arXiv:2607.11388 原文，只按本篇 §3.1 一段的概括写前置）；Voyager 技能库与 Reflexion 的机制按通行描述写入，本次未回原论文逐条核对；§3.3 与 §A.3 的 DRS 顺序差异原文未解释，本笔记按附录取值。
+- **doc_lint**：`python3 -I skills/summarize-paper-methods/scripts/doc_lint.py notes/papers/2609.15364-v2-rsia-agent/note.md` → 代码围栏成对、独立公式块 2 个、行内公式 55 个、问题：无。
+
+## 2026-11-28 独立审计（方法自足版）
+
+- **基准**：`/tmp/opencode/pdfs/2609.15364-v2-rsia-agent.pdf`，50 页，15,269,199 B，sha256 `00cec41255a0dac1100dcf997d3b73b1c06364420bab777a62d01b0aa1545092`（与上节记录一致）。
+- **核对范围**：§2 p3（Eq 1）、§3.1 p4、§3.2–3.3 p5–6、§4.1 p6–7、Table A1 p21、§A.1–A.3 p21–23、Algorithm A1 p23、P3/P4 p25、§C.1 p27、§C.3–C.4 p29、§E 开头 p31、Table 1 p7、Table 2 p10。
+- **确认**：Eq (1) 的条件项与转移项逐符号一致，全文只有这一个编号式；Algorithm A1 的 1–7 步与 Guard 与原文一致；BRS 只在 2(a) 把目标 $q$ 当 search direction（P3 p25 明确禁止 Phase 1 尝试未改动目标），DRS 的 3→6 循环会在目标 $q$ 上反复练习（§E 开头 p31 “DRS includes practice on the target itself.”）；指标式、41/19 的替换口径、Table 1/2 主结果数字未改。
+- **修正**：
+  1. 符号表 $T$ 原写「交互步数上界」，原文是「直到满足任务要求的动作序列长度」，改为「交互步数（做到满足任务要求为止）」。
+  2. memory 说明原写「原文没有给出 schema」，原文实际是 “no required schema, file count, or length”，改为「原文明确没有 schema、文件数或长度要求（§A.2）」。
+  3. 延伸阅读里 Reflexion 原写「本篇未直接引用」；实际 [22] 就是 Reflexion，并在 §5 的 “reflections, skills, manuals, and persistent memory” 一组引用（[3,13,22,26]）中出现，改为「未点名，只在 §5 以 [22] 出现」。
+  4. 「步骤 4 与 7 体现冻结」改为「说明停止与冻结」（步骤 4 是停止策略，不承担冻结）。
+- **仍无法确认**：StructAgent 的字段级设计（只读本篇 §3.1 的概括）；Voyager/Reflexion 的机制按通行描述写入，未回原论文逐条核对；§3.3 与 §A.3 的 DRS 顺序差异原文未解释。
+- **doc_lint**：通过（独立公式块 2、行内公式 55、0 问题）。
+
+## 2026-11-29 第三轮独立审计
+
+**基准**：`/tmp/opencode/pdfs/2609.15364-v2-rsia-agent.pdf`，50 页，sha256 `00cec41255a0dac1100dcf997d3b73b1c06364420bab777a62d01b0aa1545092`。本轮按 PDF 文本层核对 Eq (1)（p3）、Algorithm A1（p23）、Table 1（p7）、Table 2（p10）、§A.1–A.3、§C.3–C.5、§E 与 Figure 3；Figure 3 回笔记资产目读（T044 40→60→100、T049 40→80、T065 0→100）；未运行代码、未复现。
+
+**确认**：
+
+- Eq (1) 的 $a_t\sim\pi_\theta(\cdot|q,h_t,M)$、$(s_t,o_t)\sim\mathcal E(\cdot|s_{t-1},a_t)$ 与 §2 一致；$h_t$ 换任务重置、$M$ 跨任务保留。
+- Algorithm A1 的 1–7 步与原文一致；BRS 的 P3 明确禁止在 Phase 1 复现/尝试未改动的 target，DRS 第 3/6 步在 reset 环境反复尝试 $q$，§E 开头明说 "DRS includes practice on the target itself"（p31）——修正后，笔记把「目标 $q$ 被练习过」限定在参考流程与三个案例，未推广到主表全部行。
+- Table 1（p7）的 14 行数值、RSI 的 +7.01/+4.88 与 +1.07/+1.50、Partial 超 GPT-6 的 6.38/2.56、41 个 OSWorld/19 个 ALE 替换口径、复算 14.0/3.8 pp 均一致。
+- Table 2（p10）四组 GameCraft-Bench 的 61.28/46.37/48.72/57.46、baseline 52.77/31.28/30.55/41.30、Play2Code 在最强组 51.05 均一致。
+- Figure 4 的 Full 74.54、w/o DRS 65.52、w/o BRS 56.50、w/o RSI 44.13（复算）与 §4.4、Figure 4 一致；T044 案例的 1,019,423 B/834×1112/0.40、986,760 B/38 px/1.00、评分 0.20+0.20+0.40+0.20 均与 §E 一致。
+
+**修正**：§A.3/Algorithm A1 的逐项读法原写「主表的分数因此是『练过再测』」，把参考流程（及附录三个案例）的目标练习无条件推广到主表。已改为「按参考流程与附录三个案例…；但主表部分行是历史/selected-run 变体（OSWorld 41 个、ALE 19 个口径不一），不能推广到全部行」，与 §C.3/§C.4 和「边界与局限」一致。
+
+**仍无法确认**：StructAgent 的字段级设计（只读本篇 §3.1 的概括，未读 arXiv:2607.11388）；Voyager/Reflexion 的机制按通行描述写入，未回原论文逐条核对；§3.3 与 §A.3 的 DRS 顺序差异原文未解释，本笔记按附录取值；代码未运行。本轮 `doc_lint`：独立公式块 2、行内公式 55，无问题。

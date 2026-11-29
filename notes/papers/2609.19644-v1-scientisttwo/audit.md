@@ -331,3 +331,60 @@ Table 11（p17）报告 7 个 zero-shot benchmark 的 MSE/MAE：
 - 原「局限与待确认问题」完整版（读者版合并了「失败面」与「统计」两条）；
 - 原「与本仓库其他条目的关系」完整版（读者版压缩为 3 条）；
 - 原「清单回写」整节。
+
+## 2026-11-28 方法自足与公式复核
+
+- **基准**：arXiv:2609.19644**v1** 官方 PDF，71 页，26,081,865 B，sha256 `98fb7802ec28beea159895a3de219307e019867b16296dfe4a79e68daaef9a17`（与首轮一致）。公式按 150–170 dpi 渲染页与 PDF 矢量文本（span 字号/基线判上下标）逐字重读，不依赖记忆。
+- **核对的公式与页码**：
+  - Eq (1)（p6）：$(P^{+},\mathcal{C}^{+})=\mathcal{A}(\mathcal{G})$，$\mathcal{A}=\{\mathcal{A}_1,\dots,\mathcal{A}_{N_a}\}$ —— 一致；笔记补标 Eq (1)。
+  - Eq (2)（p7）：$h,\mathcal{E}^{h},\mathcal{C}^{h},d^{h},r^{h}=\mathcal{A}_{\mathrm{Coder}}(\mathcal{G},h)$ —— 一致；此前笔记正文只标「§3.2，p7」，现补标 Eq (2)。
+  - Eq (3)（p7）：$R_k=\{(h,\mathcal{E}^{h},\mathcal{C}^{h},d^{h},r^{h})\mid h,\mathcal{E}^{h},\mathcal{C}^{h},d^{h},r^{h}=\mathcal{A}_{\mathrm{Coder}}(\mathcal{G},h),h\in\mathcal{H}_k\}$ —— 此前笔记缺失，**新增**并写逐项读法。
+  - Eq (4)（p8）：$h_{\mathrm{best}},E_{\mathrm{best}},C_{\mathrm{best}}=\mathcal{A}_{\mathrm{Selector}}(\mathcal{G},\{(h,\mathcal{E}^{h},\mathcal{C}^{h})\mid d^{h}=\mathrm{Good}\})$ —— 一致（此前只文字转述「式 4」，现补公式块）。
+  - 终止条件（p7 行内，**未编号**）：$\sum_{i=0}^{k}\sum_{h\in\mathcal{H}_i}\mathbb{I}(d^{h}=\mathrm{Good})\ge S$ —— 与笔记一致；但此前写作「§3.3，p8」，实为 **p7 行内条件**，已改。
+  - 复核过但未新增公式块的内容：三路判决（p7）、消融 $E_{\mathrm{abl}}=\{c_1,\dots,c_{N_p}\}$ 与 $d_{\mathrm{abl}}\in\{\mathrm{Good},\mathrm{Refine}\}$（p8）、$s_{\mathrm{review}}\in[1,10]$（p9）、$d_{\mathrm{meta}}\in\{\mathrm{Accept},\mathrm{Refine}\}$（p9）。
+- **流程与口径核对**：阶段划分（Table 1，p5；§3.1–3.6，p6–9）、想法进化的候选池 $\mathcal{H}_k=I_k\cup H_0^{(k)}$ 与选优范围（p7–8）、rebuttal/meta-review 的输入输出（p8–9）、Table 2 与 Table 3 的评审口径（p10、p12 表注）。A.2（p30）确认：每轮 2 个候选（1 种子 + 1 进化）→ $N_e=1$；$S=4$、$K=4$、$N_{\mathrm{eng}}=2$、$N_{\mathrm{abl}}=1$、$N_{\mathrm{peer}}=2$、$N_{\mathrm{meta}}=1$、找局限 16 轮、阈值 8。
+- **修正项**：
+  1. 终止条件页码 p8 → p7，并注明「未编号」。
+  2. $N_e$：原文符号表记「原文未给数值」，改为「配置隐含 $N_e=1$（A.2 p30 每轮 1 种子 + 1 进化）」；$N_0$ 仍标原文未给数值。
+  3. 新增原文记号不自洽的说明：正文说第 0 轮只执行 top-$N_0$，但 $R_0$ 写作 $h\in H_0$，终止式第 0 项也遍历 $H_0$（渲染页确认，p7）。这是原文的记号缝隙，笔记不改写其含义，只标注。
+  4. §6「如果 refinement 没有超过 baseline」改为「没有严格优于当前的 $E_{\mathrm{best}}$（原文 *fails to outperform the baseline*）」，避免把 baseline 误读为人类 SOTA。
+  5. §5 补：Reviewer 的输入只有稿子 $P_{\mathrm{new}}$，阈值原文写 "e.g., 8"（A.2 也取 8）。
+  6. 符号表补齐 14 组符号（$s_i$、$N_k$、$R_{<k}$、$E^{h}_{\mathrm{sub}}/C^{h}_{\mathrm{sub}}$、$E^{h}_{\mathrm{full}}/C^{h}_{\mathrm{full}}$、$p_i,c_i,E_{\mathrm{abl}}$、$d_{\mathrm{abl}},r_{\mathrm{abl}}$、$t_i,e_i,E_{\mathrm{reb}}$、以及原文给出符号的 8 个 agent），并注明子集/全集 critic 等只有文字名、原文未给符号。
+- **新增的前置知识（6 条，均为补充背景，非原文内容）**：ScientistOne 的 CoE 四项审计（本篇 §4.2 p14 有转述，按原文为准）；自动科研循环（AI Scientist / v2，§2 p3–4 转述）；消融归因的一般判据（领域惯例 + 本篇 §3.4、Appendix B TeCh 案例）；rebuttal 与 meta-review 的真实会议角色（领域惯例）；ScholarPeer 的 in-distribution 偏差（§4 p10 原文有述）；论文/代码产物的可审计性（结合 Table 7 与代码未公开的事实）。
+- **本笔记归纳、非原文公式（已在正文标明）**：① 两级参照系 $\Delta_{\mathrm{subset}}(h)$、$\Delta_{\mathrm{full}}(h)$（按 §3.2 p6–7 与 Table 1 p5 的文字归纳）；② 状态替换规则 $(h_{\mathrm{best}},E_{\mathrm{best}},C_{\mathrm{best}})\leftarrow(h_{\mathrm{new}},E_{\mathrm{new}},C_{\mathrm{new}})\iff E_{\mathrm{new}}\succ E_{\mathrm{best}}$（按 §3.4 p8、§3.6 p9 文字归纳）。
+- **生成的 vs 冻结的（新增对照表，依据 §3.1–3.6 与 Table 1）**：冻结 = $\mathcal{G}$（问题/原论文/代码库）、原论文报告的人类 SOTA 数字、两个评审器权重；生成 = $E_{\mathrm{base}},C_{\mathrm{base}}$、$h,E^{h},C^{h}$、$E_{\mathrm{abl}}$、$P_{\mathrm{new}}$、最终 $P^{+},C^{+}$。据此在方法节写明「子集 $\Delta$ 相对复现 baseline，全集 $\Delta$ 相对论文报告值」，避免把生成子集与人类全集当配对比较。
+- **仍无法确认**：$N_{\mathrm{seed}}$、$N_0$、$N_k$、$N_p$、$N_t$ 的具体数值；Result Comparison Agent 在多指标冲突时的裁决规则；「第 0 轮已执行集合」在原文记号里的准确写法（原文两处不自洽，未强行解释）。
+- **校验**：`python3 -I skills/summarize-paper-methods/scripts/doc_lint.py note.md` → 0 问题（代码围栏 16 行成对、独立公式块 7 个、行内公式 220 个）。
+
+## 2026-11-28 独立复核（第二遍，只读原文）
+
+- **基准**：`/tmp/opencode/pdfs/2609.19644-v1-scientisttwo.pdf`，71 页；用 pymupdf 重新抽 p1–p18、p28–p31 的文本层，逐条对公式与表值，不沿用上一节的结论。
+- **确认（页/式号）**：
+  - Eq (1) 在 **§3 Problem Setup，p6**；Eq (2) p7、Eq (3) p7、Eq (4) p8；终止条件是 p7 的行内式（未编号）。四条式子与笔记逐符号一致。
+  - A.2（p30）：找局限 16 轮、$S=4$、$K=4$、$N_{\mathrm{eng}}=2$、$N_{\mathrm{abl}}=1$、$N_{\mathrm{peer}}=2$、$N_{\mathrm{meta}}=1$、阈值 8；与笔记一致。
+  - Appendix B（p30–31）：TeCh 的 DMC-TeCh「5 of 6 metrics」与 ablation critic 以 EMA + label smoothing 为主要增益来源的引句，笔记转述准确；Table 15 的 5 篇 ICLR 是同一组提交，但两个 Δ 各自对自己的复现 baseline、不同硬件，不是 head-to-head。
+  - 前置知识：CoE 四项检查（p14）、AI Scientist-v2 的 best-first tree search + review-based reporting（p3–4）、ScholarPeer 作者与 Pfister/Yoon 重合（References p21）、Stanford 为 held-out（p10），均可在原文对应到。
+  - 主要结果数字（Table 2/3/4/5/6/7/11 与 Figure 9/10）未因本次方法节改写而变化；抽查 25.2/7.7、86/107、7.5/5.7、91.9/72.1、3.8/4.1 与 p10–p17 一致。
+- **本轮修正**：
+  1. Eq (1) 的出处由「§2，p3–4」改为「§3 Problem Setup，p6，Eq (1)」——p3–4 是 §2 Related Work，形式化不在那里。
+  2. $N_{\mathrm{a}}$ 不再写成 6：原文 p6 只说它是 specialized agent 的个数、没有给数值；图 3 的 6 个是模块组。符号表与读法同步改。
+  3. 「所有阶段共享同一个控制模式」改为「有 critic 的阶段」：Table 1 里 baseline 复现与 Initial Drafting 没有 critic，是 Listing 1 抽象的例外。
+  4. 「原论文报告的人类 SOTA 数字（系统不重跑）」改为「按报告值；原文未说明是否重跑人类方法」；全集 $\Delta$ 的读法补「复现误差或环境差异」，避免把未说明的事写成事实。
+  5. $N_e=1$ 限定为 $k\ge1$（A.2 的「1 种子 + 1 进化」；$k=0$ 只有种子）。
+  6. 「论文把已有工作分成四类」改为「本笔记归纳的四类」：原文 §2 还列了 human-in-the-loop gates 与 evolutionary optimization。
+- **仍无法确认**：$N_{\mathrm{seed}}$、$N_0$、$N_k$、$N_p$、$N_t$ 的数值；Result Comparison Agent 的多指标裁决规则；$R_0$ 与终止式第 0 项用 $H_0$ 而正文说 top-$N_0$ 的记号缝隙（原文自身问题，未替它补全）；全集的「original SOTA result」是否重跑。
+- **校验**：`python3 -I skills/summarize-paper-methods/scripts/doc_lint.py note.md` → 0 问题（独立公式块 7 个、行内公式 224 个）。
+
+## 2026-11-29 第三轮独立审计
+
+- **基准**：arXiv:2609.19644v1，71 页，sha256 `98fb7802ec28beea159895a3de219307e019867b16296dfe4a79e68daaef9a17`；本轮用 pymupdf 重抽 p1–p18 与附录 A.2（p30），不沿用本文件前两轮结论。
+- **确认（页/式号）**：
+  - §3：Eq (1) p6、Eq (2) p7、Eq (3) p7、Eq (4) p8 与笔记的四个 `math` 块一致；Eq (4) 的候选集确为 `d^h=Good` 且限定在全集上评估过（p8）。
+  - 终止条件 p7：`Σ_{i=0}^{k} Σ_{h∈H_i} I(d^h=Good) ≥ S`；零成功则终止整个流程；`R_0` 用 `h∈H_0` 而正文说 top-$N_0$ 的记号缝隙仍在（笔记已标为原文自身问题，未替它补全）。
+  - A.2 p30：limitation 最多 16 轮、S=4、K=4、每轮 1 seed+1 evolved（$N_e=1$）、$N_{\mathrm{eng}}=2$、$N_{\mathrm{abl}}=1$、$N_{\mathrm{peer}}=2$、$N_{\mathrm{meta}}=1$，与符号表一致。
+  - 结果：Table 2 p10、Table 3 p12、Table 4 p12、Table 5 p13、Table 6 p14、Table 7 p14、Figure 9(b) p13（27/49=55.1%、22/49=44.9%）、Figure 10 p15（2.51 天、$3765、Idea Refinement 45.4%）均与笔记一致。
+- **修正**：
+  1. 结果第 6 条原把 Table 7 的四个维度写成都在「49 篇」上全过，实际 Ref. Verif. 的分母是 1814 条引用（`0/1814`）；改为「分数 49/49、规格违规 0/49、幻觉引用 0/1814、方法-代码 49/49」（Table 7，p14）。
+- **仍无法确认**：$N_{\mathrm{seed}},N_0,N_k,N_p,N_t$ 的数值；Result Comparison Agent 的多指标裁决；全集是否重跑人类 SOTA。同上轮。
+- **校验**：`doc_lint.py` 通过（独立公式块 7、行内公式 224、0 问题）。
+
