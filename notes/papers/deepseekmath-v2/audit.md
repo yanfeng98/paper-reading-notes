@@ -71,6 +71,37 @@
 - **未修项与理由**：Hugging Face model card 再次请求超时，模型卡许可仍未核；`outputs/` 内每条证明的人工评分未逐条复核；未运行模型、未复现 benchmark；论文未给 $n,m,k$、总成本、温度/解码、专家人数与标注一致性，无法补算。
 - **Skill 沉淀**：本次「跨规则范围」「逐数据集奖励」「同模型角色模式」「多标记优先级」「`Human evaluations %` 口径」「否定词的人类/计算成本语义」「历史复核结论更新」已写入 `read-paper-blog`、`check-paper-note`、`summarize-paper-methods` 三个 skill。
 
+### 2026-11-30 read-paper-blog 补读
+
+- **触发与边界**：用户再次给出 arXiv:2511.22570，并选择「补读」而非完整复核；保留已有结构、公式、表格、配图与人工表述，只补充影响理解的遗漏。
+- **版本复核**：abs 页仍只有 v1；重新下载官方 PDF 386,488 B、19 页、sha256 `20ffcdebcbb88f24a7f84369fa1d71e2ec584b4d4a0e2e53c958d419103d6c11`，文件尾有 `%%EOF`；官方 HTML 650,498 B、sha256 `ad0755bd7cc25d3130e97ada35b112f18ed90537481d6abac30df3def8e4139f`。PDF 与上次复核完全一致，本地 GitHub 归档仍为 320,228 B / `2b6dcf9c…086a3e`。
+- **补读范围**：重新读取 p.1–10 正文与 p.13–19 全部 prompt template；用官方 HTML 的 62 个 `<math alttext>` 交叉确认 Eq (1)–(6) 与本文符号。未重做全表逐格审计，未运行模型或 benchmark。
+- **新增内容**：① §1 的三条经验前提；② 题目要求答案时仍须给严格证明；③ 冷启动数据构造期的预 refinement 与训练后自验证的区别；④ meta-verifier 是生成式分析器、$R_{\mathrm{meta}}$ 来自生成结果；⑤ 0 分包含「未回答所要求的问题」；⑥ $0.76/0.24$ 的数值激励边界；⑦ Appendix A.3 对「错误步骤」与「后续结论未严格证明」的表达边界；⑧ §3.1 每轮验证→生成→checkpoint 合并的精确顺序；⑨ Appendix A.1 对自评逐步骤检查与诚实报错的要求；⑩ §3.3.3 未解题自诊与完全解题全过 64 次验证的定性观察；⑪ IMO-ProofBench 两档难度差异；⑫ Putnam 人类最高分 90 的论文脚注背景。
+- **日期处理**：初稿阅读日期为 2026-11-29；本次补读后将读者版「阅读日期」更新为 2026-11-30，原建档日期保留在本节。
+- **外部交叉核验**：论文脚注链接的 [2024 Putnam 官方统计页](https://kskedlaya.org/putnam-archive/putnam2024stats.html) 在 2026-11-30 可访问，显示最高分 90、Rank 1，共 3,988 名参赛者；与论文「highest score of 90」一致。
+- **独立子 agent 对照**：以同一 PDF 对照 300 行读者版快照，未发现公式、数字或 Table 1 状态硬伤；指出顺序 refinement 的「绕过 128K」措辞偏强、meta-verifier 表达规则的条件应限定为「验证器把某步标为错误」。两处均已修正，并补入其提出的冷启动阶段、生成式 meta-verifier、0 分任务相关性、权重边界、ProofBench 难度分层与搜索池语义缺口。
+- **未改项**：README 编号/来源指向、00136 归档、Eq (1)–(6)、Table 1、Figure 1–3 的既有转写与两张配图均未改动。
+
+### 2026-11-30 check-paper-note 完整复核
+
+- **冻结快照**：复核前 `note.md` 300 行，sha256 `f48a094dd43c075cd7969bbd1f2dbcbac97f5d33bd9e674bc3cef0b3d190677c`，md5 `e12934bb5b1fbe91a4e7132e567c0c64`；`audit.md` sha256 `59e65b2d7c05778d2e4af0cd39fe10dd3123e65d3b9b632cbb8459760d527400`。独立子 agent 审计以该快照为准。
+- **基准与版本**：重新获取 arXiv v1 PDF 386,488 B / 19 页 / sha256 `20ffcdebcbb88f24a7f84369fa1d71e2ec584b4d4a0e2e53c958d419103d6c11`，官方 HTML 650,498 B / sha256 `ad0755bd7cc25d3130e97ada35b112f18ed90537481d6abac30df3def8e4139f`；GitHub `main` PDF 与本地 00136 归档均为 320,228 B / sha256 `2b6dcf9cfb435f678ca028daf9f6aab1e6bd64000ebf5309776d790655086a3e`。逐页文本仅 arXiv p.1 多版本水印。abs 与标题检索均只有 v1；GitHub commit 仍为 `665c840782baf7faae8a8b244ea313f3cfcc346f`。
+- **核对方式**：19 页全文抽取与 NFKC 关键词检索；Eq (1)–(6) 回 600 dpi；Table 1 回 600 dpi；Figure 1–3 回 220–300 dpi；官方 HTML 62 个 `<math alttext>` 交叉核验；两张配图按原 clip 以 300 dpi 重裁，尺寸与像素差均为 0。关系段回查 V3.2 本地 PDF p.6 与 V4 官方 HTML §5.3.1；仓库工程断言按固定 commit 的 tree、README、`inference/run.sh`、`main.py`、`generate.py` 复核。
+- **独立审计**：子 agent 按 A–I 逐项审计，未发现确凿事实错误、未标注推断或影响理解的高价值遗漏；公式、Table 1、Figure 1–3、训练顺序、自动标注与否定性断言均通过。主 agent 另做证据边界自查并作下述口径精化。
+- **修正摘要**：
+  1. 将 `can receive full reward` 的「会让」改为「可能让」，避免把能力描述写成必然结果；
+  2. 给「会做题不等于会验题」、自诊与机制一致、ProofBench 难度差异三处补充「本笔记解读」标记；
+  3. 将 rejection fine-tuning 标为「本笔记补充的前置」，展开 SFT；补 GRPO 英文全名，并把符号表中的 $\hat A_i,j$ 拆成 $\hat A_i$ 与 $j$；
+  4. 补冷启动候选证明「未针对定理证明优化、倾向简洁但易错」的原因，并把 refinement 目标写为完整性与严密性；
+  5. 删除原文未支持的「不是独立奖励头」，只保留 $R_{\mathrm{meta}}$ 取生成结果中的离散质量分；
+  6. 将「自评不能补偿错误证明」收窄为公式支持的口径：自评最多为 0 分证明贡献 0.24，不能替代证明质量项；
+  7. CNML / Shortlist 评测改为原文的「8 / 32 次验证分析多数投票」表述，不额外断言这些分析逐证明如何分配。
+- **修复后快照**：`note.md` 300 行，sha256 `2dde7dff0defe47e69f548a4f730f67ad674a197b2b2131556062e35be22bf55`。数字、Eq (1)–(6)、Table 1、Figure 1–3、两张配图、README 与 00136 归档均未改动。
+- **未修项与理由**：未运行模型、未训练、未复现 benchmark；未逐条重评仓库 outputs；Hugging Face model card 许可仍未核验。论文未给 $n,m,k$、总成本、温度/解码、专家人数、标注一致性与总训练轮数，无法补算。
+- **他篇只报告**：`notes/papers/2512.02556-v1-deepseek-v3.2/audit.md:225` 仍写 00136「尚未生成笔记」，与本仓库现状不符；按规则未修改他篇。
+- **可复现凭据**：公式 clip 与 Table 1 / Figure 1–2 clip 沿用本文件「核对凭据」中的坐标；Figure 3 见 p.8 全页 220 dpi 渲染。否定性检索 `GPU/dollar/cost/wall/parameter/batch/learning rate/temperature/top-p/variance/confidence interval/ablation/agreement` 均 0 命中，`token` 仅 128K，`hour` 仅人类选手耗时，`training iterations` 仅「最后两轮」。
+- **Skill 沉淀**：本轮新增的通用规则已写入 `read-paper-blog`、`check-paper-note`、`summarize-paper-methods`：GitHub `updated_at` 不等于代码更新时间；样本数与 judge 分析数未明时不得自行分配；加权奖励的总分数值补偿与质量项不可替代分开，边界可行时按公式复算；生成式 judge 输出分数不推断无独立 reward head；冷启动 refinement 与训练后自验证分开；并列符号不只靠逗号粘连；独立审计「无问题」时主 agent 仍查证据边界。
+
 ## 原文自身的表述张力
 
 > 以下区分原文内部口径、缺失证据与本笔记解读；不把作者没报告的过程性否定写成「没有做」。
@@ -141,7 +172,7 @@
 
 ### 论文算法与仓库实现的区别
 
-- **论文高算力搜索**：64 份初始证明、每份 64 次验证；每轮选 64 份最高分证明，每份配 8 条分析生成新证明；最多 16 次 refinement 迭代或 64/64 全过。
+- **论文高算力搜索**：64 份初始证明、每份 64 次验证；每轮选 64 份最高分证明，每份配 8 条分析生成新证明；最多 16 次 refinement 迭代或 64/64 全过。每轮名义新增 $64\times8=512$ 份证明（本笔记复算）；原文未明确新证明是否一律再做 64 次验证、如何去重，以及旧证明的保留/淘汰策略，复现时需要额外假设。
 - **`run.sh` 快照**：初始并行证明数 128；`n_best_proofs_to_sample=32`、`n_proofs_to_refine=1`、`n_agg_trials=32`、每份证明 64 次验证、`skip_meta_verification`、16 轮。按该配置，后续轮次每个 refinement trial 采 4 份新证明，最多 32 个 trial，名义合计 128 份；实际 trial 数受组合去重影响。
 - **默认值与示例值不同**：`main.py` 默认每份证明 4 次验证、最多 20 轮；`run.sh` 显式改成 64 次与 16 轮。不能把 parser 默认值当成论文设置。
 - **开箱即用程度**：当前快照的 `generate.py` 需手填 API key / base_url；`main.py` 使用 `args.infer_script`、`args.proof_gen_url`，但 parser 未声明这两个参数；`run.sh` 也未传 `api_url`，且输入路径写成 `../IMO2025.json` 而仓库文件在 `../inputs/`。因此本笔记只把仓库视为推理/评测示例，未验证其可直接运行。
