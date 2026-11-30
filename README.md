@@ -37,6 +37,22 @@
 |[00222](https://mp.weixin.qq.com/s/zoS7GlReWPhfCjENGxXCdg)|[Super-agent 设计探索：迈向更自主的 Agent 系统](https://mp.weixin.qq.com/s/zoS7GlReWPhfCjENGxXCdg)|2026|DeepSeek Harness 团队|[笔记](./notes/blogs/deepseek-super-agent-original/note.md)|
 |[00228](https://arxiv.org/abs/2608.25512)|[A Programming Paradigm for Spatiotemporal Composability](https://arxiv.org/abs/2608.25512)|2026|DeepSeek-AI|[笔记](./notes/papers/2608.25512-v1-cordis/note.md)|
 |[00236](https://arxiv.org/abs/2405.04434)|[DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model](https://arxiv.org/abs/2405.04434)|2024|DeepSeek-AI|[笔记](./notes/papers/2405.04434-v5-deepseek-v2/note.md)|
+|[00237](https://arxiv.org/abs/2401.02954)|[DeepSeek LLM: Scaling Open-Source Language Models with Longtermism](https://arxiv.org/abs/2401.02954)|2024|DeepSeek-AI|—（待生成笔记）|
+|[00238](https://arxiv.org/abs/2401.06066)|[DeepSeekMoE: Towards Ultimate Expert Specialization in Mixture-of-Experts Language Models](https://arxiv.org/abs/2401.06066)|2024|DeepSeek-AI|—（待生成笔记）|
+|[00239](https://arxiv.org/abs/2401.14196)|[DeepSeek-Coder: When the Large Language Model Meets Programming -- The Rise of Code Intelligence](https://arxiv.org/abs/2401.14196)|2024|DeepSeek-AI|—（待生成笔记）|
+|[00240](https://arxiv.org/abs/2403.05525)|[DeepSeek-VL: Towards Real-World Vision-Language Understanding](https://arxiv.org/abs/2403.05525)|2024|DeepSeek-AI|—（待生成笔记）|
+|[00241](https://arxiv.org/abs/2405.14333)|[DeepSeek-Prover: Advancing Theorem Proving in LLMs through Large-Scale Synthetic Data](https://arxiv.org/abs/2405.14333)|2024|DeepSeek-AI|—（待生成笔记）|
+|[00242](https://arxiv.org/abs/2406.11931)|[DeepSeek-Coder-V2: Breaking the Barrier of Closed-Source Models in Code Intelligence](https://arxiv.org/abs/2406.11931)|2024|DeepSeek-AI|—（待生成笔记）|
+|[00243](https://arxiv.org/abs/2407.01906)|[Let the Expert Stick to His Last: Expert-Specialized Fine-Tuning for Sparse Architectural Large Language Models](https://arxiv.org/abs/2407.01906)|2024|DeepSeek-AI|—（待生成笔记）|
+|[00244](https://arxiv.org/abs/2408.08152)|[DeepSeek-Prover-V1.5: Harnessing Proof Assistant Feedback for Reinforcement Learning and Monte-Carlo Tree Search](https://arxiv.org/abs/2408.08152)|2024|DeepSeek-AI|—（待生成笔记）|
+|[00245](https://arxiv.org/abs/2410.13848)|[Janus: Decoupling Visual Encoding for Unified Multimodal Understanding and Generation](https://arxiv.org/abs/2410.13848)|2024|DeepSeek-AI|—（待生成笔记）|
+|[00246](https://arxiv.org/abs/2412.10302)|[DeepSeek-VL2: Mixture-of-Experts Vision-Language Models for Advanced Multimodal Understanding](https://arxiv.org/abs/2412.10302)|2024|DeepSeek-AI|—（待生成笔记）|
+|[00247](https://arxiv.org/abs/2501.17811)|[Janus-Pro: Unified Multimodal Understanding and Generation with Data and Model Scaling](https://arxiv.org/abs/2501.17811)|2025|DeepSeek-AI|—（待生成笔记）|
+|[00248](https://arxiv.org/abs/2502.11089)|[Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention](https://arxiv.org/abs/2502.11089)|2025|DeepSeek-AI|—（待生成笔记）|
+|[00249](https://arxiv.org/abs/2504.21801)|[DeepSeek-Prover-V2: Advancing Formal Mathematical Reasoning via Reinforcement Learning for Subgoal Decomposition](https://arxiv.org/abs/2504.21801)|2025|DeepSeek-AI|—（待生成笔记）|
+|[00250](https://arxiv.org/abs/2505.09343)|[Insights into DeepSeek-V3: Scaling Challenges and Reflections on Hardware for AI Architectures](https://arxiv.org/abs/2505.09343)|2025|DeepSeek-AI|—（待生成笔记）|
+|[00251](https://arxiv.org/abs/2601.20552)|[DeepSeek-OCR 2: Visual Causal Flow](https://arxiv.org/abs/2601.20552)|2026|DeepSeek-AI|—（待生成笔记）|
+|[00252](https://arxiv.org/abs/2602.21548)|[DualPath: Breaking the Storage Bandwidth Bottleneck in Agentic LLM Inference](https://arxiv.org/abs/2602.21548)|2026|DeepSeek-AI|—（待生成笔记）|
 
 ### KimiTeam
 
