@@ -9,7 +9,7 @@
 | 机构 | ¹ByteDance Inc., USA；²University of Illinois Chicago；³New York University |
 | 来源 | [arXiv:2611.13336v1](https://arxiv.org/abs/2611.13336)（cs.AI; cs.CR；2026-11-09 提交，阅读时只有 v1；`31 pages, 1 figure`） |
 | 阅读日期 | 2026-11-19 |
-| 其他 | 许可 arXiv nonexclusive-distrib 1.0；仓库编号 00232；版本哈希、核对凭据、逐表读数见同目录 `audit.md` |
+| 其他 | 许可 arXiv nonexclusive-distrib 1.0；仓库编号 00232 |
 
 ---
 
@@ -277,4 +277,4 @@ Table 9 用的 $\mathrm{TPR}$/$\mathrm{TNR}$ 是 Terminal-Bench 上 certified �
 - **RRSI（00212）/ AHE（00231）**：前者正则化 harness 的递归自我改进，后者从观测到的失败模式出发演化 solver harness；Veritas 的 E 与 AHE 的 observability 概念相近，但一个生成判分器、一个优化求解器。
 - **HarnessX（00199）/ HarnessPAI（00213）**：与"评测器生成"无直接咬合，横向对比应归到"harness 组件化"一类。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->

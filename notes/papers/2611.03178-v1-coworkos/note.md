@@ -10,7 +10,7 @@
 | 版本 | v1，2026-11-02 提交，34 页（含附录）；CC BY-NC-SA 4.0 |
 | 项目页 / 代码 | [coworkos-ai.github.io](https://coworkos-ai.github.io/)；[github.com/RUC-NLPIR/CoworkOS](https://github.com/RUC-NLPIR/CoworkOS)（MIT） |
 | 阅读日期 | 2026-11-04 |
-| 阅读范围 | arXiv v1 全文 34 页（§1–§6 + 附录 A.1–A.3）；Table 1/2 逐格核对，Figure 2/7/8 读渲染页与矢量源；未复现实验、未运行仓库代码。版本、核对手段与复核记录见同目录 `audit.md` |
+| 阅读范围 | arXiv v1 全文 34 页（§1–§6 + 附录 A.1–A.3）；Table 1/2 逐格核对，Figure 2/7/8 读渲染页与矢量源；未复现实验、未运行仓库代码 |
 
 ---
 
@@ -338,4 +338,4 @@ c_{t,\mathrm{task}}^{\mathrm{M}}=\Phi_{\mathrm{ctx}}\left(m_T,\; \rho_T(t),\; d_
 - **00206 Recursive Experiential-Working Memory Evolution for Long-Horizon Agent Harnesses（NUS，尚无笔记）**：与 CoworkOS 的记忆/上下文重建直接可比。CoworkOS 这里要读准：记忆本身仍是文本（`memory.md`，§3.3.3），与产物相连的是「资源引用 + 修订号」（Eq 7）和「自上次确认以来的他人改动」（Eq 8），不是把记忆条目本身版本化。
 - **00221 Super-agent 设计探索（DeepSeek Harness 团队）**：与本文基线 DSH 同名，两边的「主 agent + 子 agent + 上下文管理」叙事可以互证（未核对产品版本对应）；CoworkOS 的 τ³ 与 AutomationBench 都低于 DSH（49.48 vs 55.67、51.83 vs 53.50），说明这套分层并不自动等于更强。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->

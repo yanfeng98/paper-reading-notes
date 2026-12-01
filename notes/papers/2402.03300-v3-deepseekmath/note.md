@@ -15,14 +15,7 @@
 | 代码/模型 | 论文给出 [deepseek-ai/DeepSeek-Math](https://github.com/deepseek-ai/DeepSeek-Math)；2026-11-29 核验仓库存在、MIT、创建于 2024-02-05、最后 push 2024-04-15；本笔记未运行代码，也未核对实验可复现性 |
 | 阅读日期 | 2026-11-29 |
 
-**阅读范围**：v3 全文 30 页，§1–§6 与 Appendix A.1 逐页读；Table 1–10 的表注与引用数值、Figure 2/4/5/6/7 的图注、坐标轴与图例在 180 dpi 整页渲染上核对（插图资产为 400 dpi 裁剪）；Eq (1)–(5) 与附录 Eq (6)–(21) 的关键项回渲染页核对；Figure 3 按正文/图注引用，Figure 1 未在正文展开；Figure 5/6 的曲线只按趋势与图注引用，未做像素测量；Figure 7 在复核时用 400 dpi 资产做颜色通道像素测量（纯色中位数，±10 px；精确读数见 `audit.md`）。未复现训练、RL 或评测，未运行仓库代码。
-
-### 复核记录（2026-11-29）
-
-- **基准**：arXiv:2402.03300v3；官方 PDF sha256 `6cc20b3c…`，30 页；README 00057 的上游副本是同一 v3 的 iOS 重导出（30 页，`159f4255…`），345 个百分比值多重集一致。
-- **方式**：30 页全文重读；Table 1–10、Figure 2/4/5/6/7、Algorithm 1、Eq (1)–(5) 与 Appendix Eq (6)–(21) 回 180 dpi 渲染页核对；Figure 7 另用 400 dpi 资产做颜色通道像素测量（纯色中位数，±10 px；读数见 `audit.md`）。
-- **本轮修正**：两阶段代码训练「有工具也最好」改为「无工具最好、有工具混合最好」；Figure 7「K 越大差距越明显」改为「差距随 K 缩小」，并补 K=1 Pass@1 的限定；把未在原文出现的 exact-match 改为 benchmark 准确率（Top1/多数投票）；1.3B Gaokao 例外改为 7B；SFT 的「奖励视为 1」改为「奖励视为人类选择」；补 Table 5 闭源 4/8 的 majority 反例；「数量级之外」改为「明显差别」；单次训练曲线改为「每条件一条曲线，原文未说明重复次数」；V2 的「同一团队」改为「DeepSeek-AI 后续」。
-- **未修/未核**：未逐版 diff v1/v2；未做 Figure 5/6 像素测量；未运行代码；60.9% self-consistency 协议仍未找到正文说明。
+**阅读范围**：v3 全文 30 页，§1–§6 与 Appendix A.1 逐页读；Table 1–10 的表注与引用数值、Figure 2/4/5/6/7 的图注/坐标轴/图例，以及 Eq (1)–(5) 与附录 Eq (6)–(21) 的关键项在读渲染页时核对。Figure 3 按正文/图注引用，Figure 1 未在正文展开，Figure 5/6 的曲线只按趋势与图注引用；未复现训练、RL 或评测，未运行仓库代码。
 
 ---
 
@@ -471,7 +464,7 @@ Table 5 共 26 个模型行（CoT 区块 19 行 + Tool 区块 7 行），下表�
 
 **RL 提升了什么（Figure 7，7B）**。在 GSM8K 与 MATH 上比较 SFT 与 RL 的 Maj@K、Pass@K（温度 0.7）：
 
-- RL 的 Maj@K 全程高于 SFT，但差距随 K 增大而缩小（SFT 的 Maj@K 逐渐追上）。复核时在 400 dpi 资产上按颜色通道取纯色像素中位数：GSM8K 的差距从约 6.5 个点（K=1）缩到约 1.5（K=64），MATH 从约 6.2 缩到约 1.0（图中读数，取数口径见 `audit.md`）。
+- RL 的 Maj@K 全程高于 SFT，但差距随 K 增大而缩小（SFT 的 Maj@K 逐渐追上）。按 400 dpi 资产取纯色像素中位数：GSM8K 的差距从约 6.5 个点（K=1）缩到约 1.5（K=64），MATH 从约 6.2 缩到约 1.0（图中读数）。
 - Pass@K 在高 K 处趋于重合：GSM8K 高 K 处 RL 甚至略低，MATH 在 K=64 附近两者接近；K=1 时 Pass@1 与 Maj@1 相同，RL 在这一点的 Pass@1 也高于 SFT。
 - 作者据此判断（主要针对高 K 的 Maj@K）：RL 主要是让输出分布更稳、把本来就在 TopK 里的正确答案「选」出来，而不是增加模型的基础解题能力。这个解释与「RL 只在 GSM8K/MATH CoT 数据上训练」一致，也解释了为什么 out-of-domain 也能涨：更像是在校准输出分布，而不是学新知识。
 
@@ -535,4 +528,4 @@ Table 5 共 26 个模型行（CoT 区块 19 行 + Tool 区块 7 行），下表�
 - 相关笔记：[DeepSeek-R1](../deepseek-r1/note.md)、[DeepSeek-V3](../2412.19437-v2-deepseek-v3/note.md)、[DeepSeek-V3.2](../2512.02556-v1-deepseek-v3.2/note.md)、[DeepSeek-V4](../deepseek-v4/note.md)。
 - 外部背景：PPO（Schulman et al., 2017）、RLHF（Ouyang et al., 2022）、Math-Shepherd（Wang et al., 2023b）、Llemma/Proof-Pile-2（Azerbayev et al., 2023）。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->

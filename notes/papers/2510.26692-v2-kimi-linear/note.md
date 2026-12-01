@@ -355,4 +355,4 @@ s_{t,i} = \mathbf{q}_t^\top\left(\prod_{j=i+1}^{t}\mathbf{R}_j\right)\mathbf{k}_
 - **DeepSeek-V3.2**（00133）：本文 §7.1 引的是 V3.2-Exp（DSA，token-level sparse attention），与正式报告同族但不同一份。本文的对照论点是：稀疏注意力检索更细但要存全量 KV cache，线性注意力状态固定更省内存，二者不互斥。
 - **Moonlight**：Appendix D 的基线（16B 总参 / 3B 激活），也是本文 scaling law 的架构来源；不在本仓库清单中。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->

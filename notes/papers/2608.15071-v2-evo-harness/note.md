@@ -215,7 +215,7 @@ r = (\mathrm{lesson}, \mathrm{trigger}, \mathrm{evidence}, \mathrm{scope}_{\math
 
 **逐项读法**：Eq (6) 里没有可学参数，`Reflect` 就是 solver 用同一份 $c_{i,j}$ 写一段结构化教训；上面的触发条件是本篇的关键设计——成功执行不产生候选，因为成功里可能混着偶然路径和任务特有细节，写进 harness 会把噪声固化成规则。Eq (7) 的四个字段：`lesson` 是这次到底学到了什么；`trigger` 是什么情况下应该调用它；`evidence` 是支撑这条教训的执行证据；`scope_hint` 是「更像跨任务规则，还是某个任务类型的局部流程」。四个字段合起来让 evolver 能判断这条教训是否过度拟合了某次执行——这正是「带证据的教训」与「原始轨迹」的区别。
 
-原文没有给候选记忆的序列化格式（JSON、Markdown 还是纯文本），也没有说 `scope_hint` 的取值集合；附录 E.1 的 proposal prompt 只要求选一个 broad topic 并标 NEW / ENHANCE / NONE，E.2 的 curator prompt 用 ACCEPT / MERGE / SKIP，两者都与 Eq (10) 的 ADD / MERGE / REVISE / SKIP 不完全对应（见复核档案）。候选是中间产物，不是 harness 条目；harness 条目的形态是 Markdown skill files + YAML metadata（附录 F），那是编译之后的样子。reflection 阶段**不跟当前 harness 对照**，所以它产出的是候选信号，不是最终编辑（§3.2）。
+原文没有给候选记忆的序列化格式（JSON、Markdown 还是纯文本），也没有说 `scope_hint` 的取值集合；附录 E.1 的 proposal prompt 只要求选一个 broad topic 并标 NEW / ENHANCE / NONE，E.2 的 curator prompt 用 ACCEPT / MERGE / SKIP，两者都与 Eq (10) 的 ADD / MERGE / REVISE / SKIP 不完全对应。候选是中间产物，不是 harness 条目；harness 条目的形态是 Markdown skill files + YAML metadata（附录 F），那是编译之后的样子。reflection 阶段**不跟当前 harness 对照**，所以它产出的是候选信号，不是最终编辑（§3.2）。
 
 ### 编译：evolver 不是追加，而是编辑（原文 Eq (8)–(11)）
 
@@ -253,7 +253,7 @@ o \in \{\mathrm{ADD}, \mathrm{MERGE}, \mathrm{REVISE}, \mathrm{SKIP}\}, \qquad
 
 ### 实现约束（据附录 F）
 
-harness 存成 Markdown skill files + lightweight YAML metadata，每条有 `trigger`、一条短的可执行规则、可选 `evidence`、以及 `scope`（cross-task 还是 task-type）。默认 batch size 16，general skills 最多 5 条、每个 task-type topic 下最多 5 条；选择由 Claude Sonnet 4.5 执行。论文没有描述版本化、回滚或逐条准入，也没有报告实际 topic 数与技能总数；仓库 launcher 的 per-benchmark 配置与论文默认值并不完全一致，细节见同目录复核档案。
+harness 存成 Markdown skill files + lightweight YAML metadata，每条有 `trigger`、一条短的可执行规则、可选 `evidence`、以及 `scope`（cross-task 还是 task-type）。默认 batch size 16，general skills 最多 5 条、每个 task-type topic 下最多 5 条；选择由 Claude Sonnet 4.5 执行。论文没有描述版本化、回滚或逐条准入，也没有报告实际 topic 数与技能总数；仓库 launcher 的 per-benchmark 配置与论文默认值并不完全一致。
 
 ### 延伸阅读
 
@@ -280,7 +280,7 @@ harness 存成 Markdown skill files + lightweight YAML metadata，每条有 `tri
 
 ![Figure 5 SWE-bench Lite 上的技能迁移](assets/figure5-transfer.png)
 
-*图 2（原文 Figure 5，p7）：SWE-bench Lite 上 No-Evolve、训练集迁移（Sonnet 4.5 在训练集进化、Opus 4.7 评测）、在线更新三种设置。图内读数与分母口径的讨论见复核档案。*
+*图 2（原文 Figure 5，p7）：SWE-bench Lite 上 No-Evolve、训练集迁移（Sonnet 4.5 在训练集进化、Opus 4.7 评测）、在线更新三种设置。*
 
 - **五个 benchmark 全部高于 No Evolve，TerminalBench-2 的 +10.11 pp 最大**：其余四个增量是 +4.48/+3.33/+4.24/+3.75 pp。作者把 Terminal 的收益归因于这类任务需要查文件、执行命令、读错误、从失败操作里恢复，程序性结构强，正好适合 skill harness（§4.2）。
 - **对最强经验复用基线 XSkill 仍全为正，但幅度收窄**：+2.58/+6.74/+2.33/+3.03/+2.50 pp，SWE-bench Lite 的 +2.33 最小。同时 AWM、DC-Cu、DC-RS 在多个 benchmark 上低于 No Evolve，ACE 在 TerminalBench-2 上也低于 No Evolve（61.80 vs 62.92），说明检索或演化的指导本身可能噪声大、过度具体、与 solver 不匹配（§4.2）。
@@ -315,4 +315,4 @@ harness 存成 Markdown skill files + lightweight YAML metadata，每条有 `tri
 - **HarnessPro（[00218](https://arxiv.org/abs/2610.26770)）**：把 token 成本接进 Pareto 选择；Evo-Harness 完全不建模成本。
 - **Dream-RSI（[00214](https://arxiv.org/abs/2609.14858)）**：改探索策略代码、靠历史回放选策略；Evo-Harness 改执行侧技能、靠任务流反馈编译——一个改「怎么探索」，一个改「怎么执行」。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->

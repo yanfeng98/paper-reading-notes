@@ -293,4 +293,4 @@ token 成本只统计**完成**的 trial（先剔除异常，避免截断值）�
 - **Harness²（00220）/ HarnessX（00199）/ HarnessDev（00189）**：Harness² 沿用 AHE 的组件分解并再加一层 plugin；HarnessX 把 harness 配置做成 typed 可组合对象并用确定性门 ship/reject，也引用了 AHE；HarnessDev 是测量「模型能不能自己造/改 harness」的基准与协议，AHE 可作为它的被测量对象之一（本笔记推断）。
 - **Self-Harness（00198）**：同属 harness 自进化，但关注「弱点挖掘 + 回归验证」的一次优化循环；AHE 关注「观测性 + 归因 + 回滚」，两边的实验设置与 baseline 不同，不宜直接比提升大小。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->

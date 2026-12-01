@@ -357,4 +357,4 @@ D_{KL}\left(\pi_\theta\|\pi_{ref}\right)=\frac{\pi_{ref}(o_i\mid q)}{\pi_\theta(
 - **GLM-5 / DSpark / mHC**：GLM-5 在 MLA 头数上引用 V3 的 H800 roofline 经验，其 MTP 用 3 个共享参数层，与 V3 的 $D=1$ 单层形成对照；DSpark 的 baseline MTP-1 引自 V3；mHC 把 baseline 描述为 V3 风格的 MoE，但 V3 的残差流是标准残差，不要混为同一模型。
 - **同名不同文提醒**：V3、V3-0324、V3.1、V3.1-Terminus、V3.2 是不同 checkpoint/报告；本笔记只覆盖 2024-12 的 V3 技术报告（v2 是 2025-02 的编辑修订，不是新模型）。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->

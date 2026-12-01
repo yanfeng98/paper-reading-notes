@@ -367,4 +367,4 @@ Meta-Review Agent $\mathcal{A}_{\mathrm{Meta}}$ 同时看稿子 $P_{\mathrm{new}
 - **同机构的相邻 agent 系统**：[RRSI](../2609.24972-v3-rrsi/note.md)、[Harness²](../2610.14224-v1-harness2/note.md)、[Dream-RSI](../dream-rsi/note.md) 改的是 agent harness / 自进化机制；本篇 harness 固定，进化的是任务内的想法与代码。
 - **评审器 ScholarPeer**（Goyal et al., 2026，arXiv:2601.22638）：作者有重合，它既是本篇的 Reviewer Agent，也是主要评测器之一；因此「91.9% 接受率」带有 in-distribution 的成分。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->

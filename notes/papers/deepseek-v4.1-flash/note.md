@@ -345,4 +345,4 @@ r^{len}_{b,j}=-\min\Big[C_{\max},\,k(b)\frac{\ell_{b,j}}{L_{\mathrm{norm}}}\Big]
 - **vs IndexCache / YOIO / HySparse**：三者各压一个维度（索引次数、路由次数、稠密层 KV），CSA2 把三个维度一起压，并用 Reindex/Reuse 把「共享 KV」与「共享索引」拆开。
 - **vs V4 的 Zero SWA Caching**：同样想摆脱 SWA KV 的持久化，V4 走精确重算（$L\times n_{\mathrm{win}}$ 个 token-层计算），本文走近似有界重放（回放 $n_{\mathrm{win}}$ 个 token）并用后训练对齐分布。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->

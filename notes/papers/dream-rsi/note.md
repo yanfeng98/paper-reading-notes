@@ -344,4 +344,4 @@ for t = 1, 2, ...:
 - **vs AlphaEvolve / SimpleTES / PACEvolve**：这些系统的探索策略由人固定；Dream-RSI 把「怎么搜」本身变成可学习的对象。
 - **vs Dreamer / model-based RL**：Dreamer 学动力学模型再在模型里想象；Dream-RSI 不学模型，直接把真实记录当模型，因此没有模型误差，但也没有反事实外推能力。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->

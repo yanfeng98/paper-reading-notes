@@ -318,4 +318,4 @@ flowchart LR
 - **后续工作**：本仓库的 ZeRO-Offload、ZeRO-Infinity、ZeRO++ 都沿「通信–显存权衡」这条主线继续推进。
 - **vs MP / PP**：ZeRO 保留 DP 的计算粒度与通信量级，对模型代码零改动；它不取代 MP，而是让 DP 在显存上接近 MP，并可与 MP 组合。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->

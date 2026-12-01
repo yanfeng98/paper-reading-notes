@@ -317,4 +317,4 @@ J_{\mathrm{GRPO}}(\theta)=\mathbb E_{x,\tau_i\sim\mathcal B}\Big[\min\big(\rho_i
 - **RSI 导读（00192）**：导读要求「更新产物要被后续任务复用才算 RSI」；HarnessX 的 ship 物是代码级产物，落地后会被后续轮次与部署复用，符合复用要件，并额外给出「复用可被验证」的工程细节（manifest 的 `attribution_signature` 要求下一轮 trace 出现特定特征）。
 - **同名辨析**：本文引的 SICA、DGM、HyperAgents、Meta-Harness、AHE 与仓库条目 00193 Hyperagents、00198 Self-Harness、00202 Evo-Harness 名字接近，引用时按 arXiv 编号核对，别按名字对号。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->

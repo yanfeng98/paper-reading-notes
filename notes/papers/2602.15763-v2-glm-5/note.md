@@ -365,4 +365,4 @@ f(x;\epsilon_\ell,\epsilon_h)=
 - **Kimi K2.5（00156，已读）**：Table 7 列为开源对照，BrowseComp 60.6／74.9 与 K2.5 笔记的单 agent 数字一致；K2.5 更醒目的 78.4 是 Agent Swarm 口径，不在本表内，不能与 GLM-5 的 75.9 直接比。
 - **DeepSeek-V3（00042，已读）**：本文的 MLA 与 MTP 都从这条线来；V3 的 MTP 是单层推 2 token，GLM-5 改成 3 层共享参数，是同一机制的不同取舍。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->

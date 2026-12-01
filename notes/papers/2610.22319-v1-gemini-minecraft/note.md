@@ -278,4 +278,4 @@ d=\frac{N_p\,\tau_{\text{run}}}{\tau_{\text{wall}}}\approx 0.40,
 - **vs 社区端到端击杀**：AI Bengineering（单 Claude Opus 5、37 个高层游戏工具、Normal）与 Malde（planner 与 action-selection、固定 speedrun 种子、Peaceful）都更早。摘要的「first」带三个限定——标准 Mineflayer、无预扫描种子、无人类写的游戏专用工具；不是「首个通关 Minecraft 的 AI」。
 - **vs 本仓库的 harness 类工作**：[Harness²](../2610.14224-v1-harness2/note.md)、[Self-Harness](../2606.09498-v3-self-harness/note.md) 关注单 agent 的运行时与 harness 如何被设计或自动改进；本文是固定模型与固定 harness 的一次多 agent 长程实证，价值在存在性证明与成本/失败画像。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->

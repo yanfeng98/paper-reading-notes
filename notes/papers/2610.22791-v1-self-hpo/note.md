@@ -325,4 +325,4 @@ P-step 从 $P_t$ 出发，在 $\mathcal{D}$ 上采 on-policy 轨迹，用 verifi
 - **[RRSI（00212）](../2609.24972-v3-rrsi/note.md)**：RRSI 用正则约束固定 evolve set 的过拟合；本文用「换任务」而非「约束搜索」应对同一问题，没有显式门控。
 - **[HarnessPro（00218）](../2610.26770-v2-harnesspro/note.md)**：把 harness 自改进做成 pass rate + 每任务成本的双目标 Pareto 搜索；本文完全没有成本维度，两篇互补。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->

@@ -322,4 +322,4 @@ w_k=\exp\!\left(-\frac{k-1}{\gamma}\right),\qquad
 - **GLM-5（00157）**：GLM-5 走共享参数 3 层 MTP 路线（4 步接受长度 2.76），DSpark 走「并行 backbone + 顺序头」；target、数据、block 口径不同，Table 1 的 6.11 与 2.76 不能直接比较。
 - **Kimi K3（00225）**：K3 把预训练 MTP 层微调成 EAGLE-3 草稿头，用接受率负对数做损失；DSpark 仍是 CE + TV + confidence 三项，可作为「草稿头训练目标」的对照。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->

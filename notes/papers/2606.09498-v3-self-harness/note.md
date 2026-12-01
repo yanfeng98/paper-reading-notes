@@ -348,4 +348,4 @@ proposer 还要先做 addressability 判断：不是所有失败簇都值得改 
 - **00212 RRSI**：proposer、analyst、critic 与 policy 同为 Claude Opus 4.8，选择由算法门、带正则/成本项；本文的 proposer 与被评估 agent 共用同一个固定 $M$，门是双侧非降级、没有成本项。
 - **00218 HarnessPro**：把执行成本接进 Pareto 选择；本文只看 pass rate，两者可拼成「性能 + 成本」的双目标。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->

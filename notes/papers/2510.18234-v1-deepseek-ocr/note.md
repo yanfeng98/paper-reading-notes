@@ -264,4 +264,4 @@ f_{\mathrm{dec}}:\mathbb R^{n\times d_{\mathrm{latent}}}
 - **GOT-OCR2.0 / OneChart / Slow Perception**：分别支撑 OCR 2.0、图表数据生成与几何结构化数据。
 - **DeepSeek-VL2**：general vision 数据的组织方式来源；但 DeepSeek-OCR 只保留接口，不宣称自己是通用 VLM。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->

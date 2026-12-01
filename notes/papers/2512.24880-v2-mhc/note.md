@@ -269,4 +269,4 @@ Table 4（8 个基准，粗体为原文列内最优）：
 - **DeepSeek-V3.2（00133，[笔记](../2512.02556-v1-deepseek-v3.2/note.md)）**：DSA 改的是 attention 的稀疏选择，mHC 改的是 block 之间的残差拓扑，两者是正交的 scaling 轴。
 - **Kimi K2（00083，[笔记](../2507.20534-v2-kimi-k2/note.md)）**：K2 用 MuonClip/QK-Clip 控制 attention logit，mHC 用双随机约束控制残差路径，作用点不同但都在处理大规模训练稳定性。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->

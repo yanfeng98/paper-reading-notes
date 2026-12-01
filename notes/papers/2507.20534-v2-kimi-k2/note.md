@@ -321,7 +321,7 @@ L_{\mathrm{RL}}(\theta)=\mathbb{E}_{x\sim\mathcal{D}}\left[\frac{1}{K}\sum_{i=1}
 4. **「全面领先」有多个反例**：ACEBench 上 GPT-4.1 的 80.1 高于 K2 的 76.5；Tau2 micro（Figure 1）上 Claude Opus 4 的 67.6 高于 66.1；Aider-Polyglot 上 Qwen3 的 61.8 高于 60.0；MMLU-Pro 上 DeepSeek-V3 的 81.2 高于 81.1；Arena-Hard hard prompt 上 Opus 的 59.7 高于 54.5。
 5. **Arena 只代表一个时间点**：LMSYS Arena 2025-07-17 快照为开源第 1、总榜第 5（3,000+ 盲投票数）；v2 发布于 2026-02，但引用的仍是 2025-07 的快照。
 
-**主表**（Table 3 节选，p16；完整表共 44 个数据行，本表摘 16 行，省略的 28 行清单与逐表读数见 `audit.md`）：
+**主表**（Table 3 节选，p16；完整表共 44 个数据行，本表摘 16 行，省略的 28 行清单见 `audit.md`）：
 
 | Benchmark | Kimi-K2-Instruct | DeepSeek-V3-0324 | Qwen3-235B-A22B | Claude Sonnet 4 | Claude Opus 4 | GPT-4.1 | Gemini 2.5 Flash |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -368,4 +368,4 @@ L_{\mathrm{RL}}(\theta)=\mathbb{E}_{x\sim\mathcal{D}}\left[\frac{1}{K}\sum_{i=1}
 - **Kimi K3（00225）**：K2 的后继，注意力从纯 MLA 换成「69 层 KDA + 24 层 MLA（每 4 层一组 3 KDA + 1 MLA，末尾再补一层 MLA）」的 3:1 混合，规模推到 2.78T / 104.2B 激活。
 - **DeepSeek-V3（00042）/ V3.2（00133）**：V3 是 K2 的直接架构基线；V3.2 走 DSA 稀疏注意力路线，与 K2 的 MLA + 64 头 + YaRN 128k 形成同期对照。K1.5 提供 RL 目标，Moonlight 提供 Muon 的 scaling 证据。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->

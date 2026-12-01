@@ -7,7 +7,7 @@
 | 标题 | Self-Improvement Memory Enables Continual Recursive Self-Improvement |
 | 作者 | Xin Yu¹,⁴（p.1 脚注是实习说明，不是共同一作标注）、Fei Xia¹、Jiaqi Pan¹、Youbao Tang¹、Chengzhi Liu¹、Adams Yu²、Sicong Jiang²、Yanfei Chen³、Lingzhou Xue⁴、Ting Yu¹；¹ Google Cloud AI，² Google DeepMind，³ Google Cloud AI Research，⁴ The Pennsylvania State University |
 | 机构 | Google Cloud AI（第一机构） |
-| 来源 | [arXiv:2611.18856v1](https://arxiv.org/abs/2611.18856v1)（cs.LG; cs.AI）；2026-11-13 提交，阅读时只有 v1。PDF 35 页，sha256 与核对凭据见 `audit.md`；同版 HTML 图号整体比 PDF 少 1，本笔记按 PDF 图号 |
+| 来源 | [arXiv:2611.18856v1](https://arxiv.org/abs/2611.18856v1)（cs.LG; cs.AI）；2026-11-13 提交，阅读时只有 v1。PDF 35 页；同版 HTML 图号整体比 PDF 少 1，本笔记按 PDF 图号 |
 | 许可 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)（以 arXiv 许可为准；PDF 页脚另有 © 2026 Google 声明，见 `audit.md`） |
 | 代码 / 项目页 | 正文未给出仓库或项目主页；按标题检索未发现作者公开实现（不等于不存在） |
 | 阅读日期 | 2026-11-18 |
@@ -344,4 +344,4 @@ Full SIM 比 Harness Transfer 高 **2.43–4.35** 分，比 Problem-Only 高 **0
 - **Evo-Harness 提醒**：本文引用的是 EvoHarnessBench（Ke et al., 2026），与本仓库已读的 Evo-Harness（[笔记](../2608.15071-v2-evo-harness/note.md)）不是同一篇。
 - **HarnessDev / HarnessX / HarnessPro 等**：本文没有直接引用；本篇可看作给这类 harness 自进化方法加一个跨设定记忆层的通用补丁，而不是新的搜索器。
 
-<!-- 复核档案见同目录 audit.md（不随站点发布） -->
+<!-- 维护档案见同目录 audit.md（不随站点发布） -->
