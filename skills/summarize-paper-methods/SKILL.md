@@ -122,7 +122,7 @@ description: 生成或复核跨论文的「主题方法汇总」文档（落在�
 7. 版本与核对说明里的篇数、核对轮次、图内读数来源；
 8. 「与各篇笔记的关系」里的条目；
 9. README 顶部链接行里的编号集合与「N 篇」——该行若逐个列编号并写篇数，加入新篇后会自相矛盾：在交付报告里列出建议改法并**询问**，用户明确要求后再改（CLAUDE.md 例外④：仅在用户明确要求时维护该行）；
-10. 发布联动：按〈渲染与发布〉运行 `python3 site/build.py --out _site`、**在文字定稿后**重新生成 PDF、跑 `github_render_check.py`；若更新 README 行，在线链接指向站点根/`/docs/<slug>/`，PDF 文件名对得上；Pages 部署后核对实际 URL。**PDF 生成放在最后一轮文字改动之后**——只改一句措辞也会让 PDF 过期（构建会警告「比 Markdown 旧」），避免改一轮生成一次；
+10. 发布联动：按〈渲染与发布〉运行 `python3 site/build.py --out _site`、**在文字定稿后**重新生成 PDF、跑 `github_render_check.py`；若更新 README 行，在线链接指向站点根/`/docs/<slug>/`，PDF 文件名对得上；Pages 部署后核对实际 URL。**PDF 生成放在最后一轮文字改动之后**——只改一句措辞也会让 PDF 过期（构建会警告「比 Markdown 旧」），避免改一轮生成一次；**删词/清理也让 PDF 过期**：重生成后用 pymupdf/`gs` 抽取文本，确认被删内容（如「复核记录」）不再出现，再核对 `_site` 中的 PDF 副本；
 11. **单篇笔记的口径回写（需用户确认）**：写新章时若发现笔记的口径问题（两个不同消融被混称、把推导的成本式写成原文给的、把「改进期不接 verifier」写成「无 verifier」、把推断写成原文），本章一律按正确口径写，并在对话中指出笔记需要修正；**改 `notes/` 属跨 skill 改动，须用户同意**（见〈开工决策〉第 3 条），同意后回改并记入复核记录；若笔记已在本次流程中被改（例如用户同时要求），在〈版本与核对说明〉中注明日期（实际发生过：Figure 7 左的 "Direct Editing w/o Execution" 被笔记简写成「不进库」，与 Table 3 的 "w/o library" 混淆，笔记与汇总两处都要改）。
 
 替换/更新版本时同样走一遍，并在该篇〈版本关系〉写清旧版与新版的差异。
@@ -236,6 +236,7 @@ description: 生成或复核跨论文的「主题方法汇总」文档（落在�
   - 本地预览：`python3 -m http.server 8000 --directory _site`
 - `build.py` 自动发现 `notes/papers/*/note.md`、`notes/blogs/*/note.md`、`docs/*.md`；从 README 5 列表取编号/标题/年份/单位/原文链接；每个 note.md 必须有 README 行，否则构建失败（双向校验）。它同时校验全部笔记图片/本地链接的存在性，并统计公式/Mermaid 围栏计数（供渲染检查对照）。
 - 路由按源文件深度生成：`/notes/papers/<slug>/`、`/notes/blogs/<slug>/`、`/docs/<slug>/`；首页 `_site/index.html` 是资料库（卡片、筛选、搜索、排序），阅读页是独立文章页。笔记图片按原 `assets/` 目录复制，不扁平化。
+- **阅读页正文由浏览器端抓取 Markdown 渲染**（页面带 `data-md-url`），`index.html` 里没有正文；`grep _site/docs/<slug>/index.html` 查不到正文，不能据此判定「没有某段文字」。要查源 `docs/<slug>.md`、`_site` 里的 md 副本，或用 `check_render.mjs`/`--dump-dom` 实载页面。**实际发生过（2026-12-01）**：清理汇总页的「复核记录」时只 grep 了 HTML 得到 0，漏掉 md 副本和旧 PDF 里的同一段文字。
 - 新汇总：放到 `docs/<slug>.md` 即自动进入资料库；多篇汇总都会作为首页 featured 卡片，各自有独立 `/docs/<slug>/` 阅读页。同名 `docs/<slug>.pdf` 会复制到 `/docs/<slug>/<slug>.pdf` 并在阅读页显示 PDF 按钮。新笔记：写入 `notes/.../note.md` 并回写 README 后自动进入；不需要手改站点。
 - 汇总相对链接 `../notes/...` 在阅读页由 resolver 改成站内笔记路由；`papers/*.pdf` 等未复制文件跳到 GitHub；笔记的 `assets/...` 用站内复制路径。Python 构建期与 JS 运行期规则一致，构建失败即代表链接不可达。
 - 旧 `docs/index.html`、`docs/assets/reader.css`、`docs/.nojekyll` 已删除；旧 `?doc=rsi-methods.md` 由首页 JS 重定向到 `/docs/rsi-methods/`，根级 `_site/rsi-methods.pdf` 保留旧 PDF 链接兼容别名。
@@ -270,6 +271,7 @@ description: 生成或复核跨论文的「主题方法汇总」文档（落在�
   ```
 - 脚本服务 `_site`，强制浅色 + print media，等待 `window.__renderDone`，再调用 `window.__ensureMermaid()` 强制渲染延迟加载的图；检查 `.render-error`、显示/行内公式计数与公式错误、Mermaid 计数、`leftover`、打印溢出，失败**非零退出且不写 PDF**。多篇汇总时把 `docs/rsi-methods/...` 和 `docs/rsi-methods.pdf` 换成目标 slug 即可。
 - **文字定稿后生成最终 PDF**；中间轮次若要目检高图/宽表可临时生成，不作为每次改动的必做项。用 pymupdf/`gs` 抽查页数、公式页和含图页，重点看高图完整、宽图可读。构建发现 PDF 比 Markdown/样式旧会警告，不失败；提交前必须重新生成到不再警告。
+- **任何文字改动都会让已提交的 PDF 过期，删词/清理也一样**：`docs/<slug>.pdf` 是独立跟踪的文件，站点只复制同名 PDF，不会从 md 重新生成。改完这类清理性文字后必须按上面三步重生成并再构建；用 pymupdf/`gs` 抽取文本，确认被删内容不再出现（实际发生过 2026-12-01：从汇总 md 清掉「复核记录」后，`docs/rsi-methods.pdf` 仍留着 3 处「复核记录」，站点继续分发旧 PDF），并核对 `docs/<slug>.pdf` 与 `_site/docs/<slug>/<slug>.pdf`、`_site/<slug>.pdf` 的 sha256 一致。
 - PDF 文件名必须与汇总 Markdown 同名；阅读页 PDF 按钮和根级别名都依赖这个约定。CI 不安装 Playwright，不生成 PDF。
 
 ### GitHub Pages
@@ -278,7 +280,7 @@ description: 生成或复核跨论文的「主题方法汇总」文档（落在�
 - 构建在 Pages `build_type` 守卫之前执行，保证 README/链接/图片校验每次 push 都跑；未启用或仍是 `legacy` 分支部署时只跳过部署步骤并给 notice。
 - **首次必须在 Settings → Pages 选择 GitHub Actions**：`GITHUB_TOKEN` 没有权限自动开启 Pages；启用后手动 Run workflow 或下次 push 生效。
 - 部署后核对实际 URL：账号自定义域名可能让 `github.io` 301 到自定义域名；README 只加用户要求的一行链接，链接用实际可达地址。旧 `?doc=` 与根 PDF 别名只用于兼容，不再作为文档主入口。
-- **部署核对**：没有 `gh` 时用 GitHub API 查最新 run（`/repos/<owner>/<repo>/actions/runs?per_page=5` 的 `status`/`conclusion`）；部署后用 `curl -sIL` 检查首页、`/docs/<slug>/`、笔记页与 PDF 的 HTTP 状态/内容类型。**README 里的 `./docs/<slug>.pdf` 是仓库相对链接**，站点 PDF 实际在 `/docs/<slug>/<slug>.pdf` 与根级 `/<slug>.pdf`；不要用 `/docs/<slug>.pdf` 验证站点（会 404），也不要把这个 404 当成构建失败。
+- **部署核对**：没有 `gh` 时用 GitHub API 查最新 run（`/repos/<owner>/<repo>/actions/runs?per_page=5` 的 `status`/`conclusion`）；部署后用 `curl -sIL` 检查首页、`/docs/<slug>/`、笔记页与 PDF 的 HTTP 状态/内容类型。**README 里的 `./docs/<slug>.pdf` 是仓库相对链接**，站点 PDF 实际在 `/docs/<slug>/<slug>.pdf` 与根级 `/<slug>.pdf`；不要用 `/docs/<slug>.pdf` 验证站点（会 404），也不要把这个 404 当成构建失败。**线上仍是旧内容时先分诊**：核对最新 run 的 `head_sha` 是否等于本地 `HEAD`、`conclusion` 是否 `success`；本地 `_site`/PDF 干净但未 push 或部署未完成时，线上会继续提供旧文件（实际发生过 2026-12-01：本地已清理并构建通过，用户仍看到旧「复核记录」，实际是尚未提交推送）。
 
 ## 与其他 skill 的分工
 

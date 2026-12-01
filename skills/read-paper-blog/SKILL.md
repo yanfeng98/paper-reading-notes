@@ -38,7 +38,7 @@ description: 阅读和深度解读 arXiv 论文、其他论文 PDF、英文技�
 
 ### 论文笔记
 
-**读者版结构（2026-11-28 起，新笔记与重写笔记一律遵守）**：`note.md` 只放读者需要的内容；复核记录、核对凭据、版本 diff、原文自身的表述张力、工程实现细节写入同目录 `audit.md`（不参与站点构建）。
+**读者版结构（2026-11-28 起，新笔记与重写笔记一律遵守）**：`note.md` 只放读者需要的内容；复核记录、核对凭据、版本 diff、原文自身的表述张力、工程实现细节写入同目录 `audit.md`（不参与站点构建）。**迁移后要做分离自检**：阅读页会在浏览器端直接抓取 `note.md` 原文渲染（`data-md-url`），所以残留的小节标题、正文里的「见复核档案 / 核对凭据 / 逐表读数」以及 HTML 注释都会留在公开的 raw Markdown 和页面 DOM 里；迁移/重写后在笔记目录下用 `grep -nE '复核记录|核对记录|复核档案|核对凭据|逐表读数' note.md` 扫全文（含注释），命中项逐条处理：先判断是不是论文自身的机制或术语（这类保留），只删除或改写本仓库复核流程留下的标题、指针与注释。审计内容与迁移索引写 `audit.md`；`note.md` 里不要留指向复核档案的读者可见指针，维护用的 HTML 注释也只能用中性措辞（如「维护档案见同目录 audit.md」），不要写「复核记录 / 复核档案」。**实际发生过（2026-12-01）**：DeepSeekMath 的 `note.md` 留了整节「复核记录（2026-11-29）」，首页卡片的搜索索引与阅读页目录都收录；清理后又在 33 个笔记的尾部注释和 Evo-Harness 正文里发现「复核档案」残留。
 
 | 节 | 内容 | 预算 |
 | --- | --- | --- |
@@ -199,6 +199,6 @@ CHROME=$(ls -d ~/.cache/ms-playwright/chromium-*/chrome-linux64/chrome | sort -V
 
 笔记会自动进入静态笔记库：`python3 site/build.py --out _site` 扫描 `notes/papers/*/note.md` 与 `notes/blogs/*/note.md`；每个 note.md 必须有 README 行（构建会双向校验并检查图片/链接存在性，同时注入显示/行内公式与 Mermaid 计数），所以生成笔记后仍要按上文回写 README（清单里还没有这一行时，先按上一节确认收录与编号）。本地链接一律用相对 note.md 的路径，不要写 `/...` 根绝对路径（构建会拒绝）；图片放在本篇 `assets/` 下，其余仓库文件链接会转到 GitHub。构建后用 `python3 -m http.server 8000 --directory _site` 预览；构建只写本地 `_site`，**要上线必须 commit/push**——Actions 在 `notes/**`、`docs/**`、`site/**`、`README.md` 或 workflow 变化时自动构建并部署。不生成单篇 PDF（PDF 只为汇总生成，流程见 summarize-paper-methods）。旧笔记里单行/缩进 `$$` 的批量改写需用户明确要求。缺失内容如实标注，不为填满章节而推测。
 
-**用户要求上线时**：`git add <笔记目录> README.md` + `git commit` 后 `git push origin main`。本机未安装 `gh`（2026-11 实测），用未认证 API 查最近一次 run：`curl -s "https://api.github.com/repos/<owner>/<repo>/actions/runs?per_page=1"`，等 `head_sha` 匹配且 `conclusion` 为 `success` 再做线上复查。线上用 `check_render.mjs --url <线上 URL>`，并核对线上 `note.md` 的 md5 与本地一致、`data-source-hash` 与本地 `_site` 一致（部署完成前 hash 不会变，查太早会读到旧值）。
+**用户要求上线时**：`git add <笔记目录> README.md` + `git commit` 后 `git push origin main`。本机未安装 `gh`（2026-11 实测），用未认证 API 查最近一次 run：`curl -s "https://api.github.com/repos/<owner>/<repo>/actions/runs?per_page=1"`，等 `head_sha` 匹配且 `conclusion` 为 `success` 再做线上复查。线上用 `check_render.mjs --url <线上 URL>`，并核对线上 `note.md` 的 md5 与本地一致、`data-source-hash` 与本地 `_site` 一致（部署完成前 hash 不会变，查太早会读到旧值）。**线上仍显示旧内容时先分诊**：比对线上 raw `note.md`（或页面 `data-source-hash`）与本地最新 `HEAD`；本地 `_site`/`grep` 干净但未 push、或 Actions 还在构建时，线上会继续提供旧文件——此时不要重复修改笔记，先确认 commit/push 与 run 状态。**实际发生过（2026-12-01）**：本地已删「复核记录」并构建通过，用户仍看到它，原因就是改动尚未提交推送；部署成功后再查线上 raw `note.md` 才变为 0。
 
 完成后在对话中给出核心结论，并说明影响理解的材料缺失或未验证事项。生成了文件时附笔记及实际归档的 PDF 路径（arXiv 论文不归档 PDF、只附 note.md 链接）；仅对话解答时直接交付解读，不输出未创建文件的链接。
