@@ -37,7 +37,7 @@
 |[00222](https://mp.weixin.qq.com/s/zoS7GlReWPhfCjENGxXCdg)|[Super-agent 设计探索：迈向更自主的 Agent 系统](https://mp.weixin.qq.com/s/zoS7GlReWPhfCjENGxXCdg)|2026|DeepSeek Harness 团队|[笔记](./notes/blogs/deepseek-super-agent-original/note.md)|
 |[00228](https://arxiv.org/abs/2608.25512)|[A Programming Paradigm for Spatiotemporal Composability](https://arxiv.org/abs/2608.25512)|2026|DeepSeek-AI|[笔记](./notes/papers/2608.25512-v1-cordis/note.md)|
 |[00236](https://arxiv.org/abs/2405.04434)|[DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model](https://arxiv.org/abs/2405.04434)|2024|DeepSeek-AI|[笔记](./notes/papers/2405.04434-v5-deepseek-v2/note.md)|
-|[00237](https://arxiv.org/abs/2401.02954)|[DeepSeek LLM: Scaling Open-Source Language Models with Longtermism](https://arxiv.org/abs/2401.02954)|2024|DeepSeek-AI|—（待生成笔记）|
+|[00237](https://arxiv.org/abs/2401.02954)|[DeepSeek LLM: Scaling Open-Source Language Models with Longtermism](https://arxiv.org/abs/2401.02954)|2024|DeepSeek-AI|[笔记](./notes/papers/2401.02954-v1-deepseek-llm/note.md)|
 |[00238](https://arxiv.org/abs/2401.06066)|[DeepSeekMoE: Towards Ultimate Expert Specialization in Mixture-of-Experts Language Models](https://arxiv.org/abs/2401.06066)|2024|DeepSeek-AI|—（待生成笔记）|
 |[00239](https://arxiv.org/abs/2401.14196)|[DeepSeek-Coder: When the Large Language Model Meets Programming -- The Rise of Code Intelligence](https://arxiv.org/abs/2401.14196)|2024|DeepSeek-AI|—（待生成笔记）|
 |[00240](https://arxiv.org/abs/2403.05525)|[DeepSeek-VL: Towards Real-World Vision-Language Understanding](https://arxiv.org/abs/2403.05525)|2024|DeepSeek-AI|—（待生成笔记）|
