@@ -48,7 +48,7 @@
 |[00245](https://arxiv.org/abs/2410.13848)|[Janus: Decoupling Visual Encoding for Unified Multimodal Understanding and Generation](https://arxiv.org/abs/2410.13848)|2024|DeepSeek-AI|—（待生成笔记）|
 |[00246](https://arxiv.org/abs/2412.10302)|[DeepSeek-VL2: Mixture-of-Experts Vision-Language Models for Advanced Multimodal Understanding](https://arxiv.org/abs/2412.10302)|2024|DeepSeek-AI|—（待生成笔记）|
 |[00247](https://arxiv.org/abs/2501.17811)|[Janus-Pro: Unified Multimodal Understanding and Generation with Data and Model Scaling](https://arxiv.org/abs/2501.17811)|2025|DeepSeek-AI|—（待生成笔记）|
-|[00248](https://arxiv.org/abs/2502.11089)|[Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention](https://arxiv.org/abs/2502.11089)|2025|DeepSeek-AI|—（待生成笔记）|
+|[00248](https://arxiv.org/abs/2502.11089)|[Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention](https://arxiv.org/abs/2502.11089)|2025|DeepSeek-AI|[笔记](./notes/papers/2502.11089-v2-nsa/note.md)|
 |[00249](https://arxiv.org/abs/2504.21801)|[DeepSeek-Prover-V2: Advancing Formal Mathematical Reasoning via Reinforcement Learning for Subgoal Decomposition](https://arxiv.org/abs/2504.21801)|2025|DeepSeek-AI|—（待生成笔记）|
 |[00250](https://arxiv.org/abs/2505.09343)|[Insights into DeepSeek-V3: Scaling Challenges and Reflections on Hardware for AI Architectures](https://arxiv.org/abs/2505.09343)|2025|DeepSeek-AI|—（待生成笔记）|
 |[00251](https://arxiv.org/abs/2601.20552)|[DeepSeek-OCR 2: Visual Causal Flow](https://arxiv.org/abs/2601.20552)|2026|DeepSeek-AI|—（待生成笔记）|
