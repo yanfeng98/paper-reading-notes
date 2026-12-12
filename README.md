@@ -51,7 +51,7 @@
 |[00248](https://arxiv.org/abs/2502.11089)|[Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention](https://arxiv.org/abs/2502.11089)|2025|DeepSeek-AI|[笔记](./notes/papers/2502.11089-v2-nsa/note.md)|
 |[00249](https://arxiv.org/abs/2504.21801)|[DeepSeek-Prover-V2: Advancing Formal Mathematical Reasoning via Reinforcement Learning for Subgoal Decomposition](https://arxiv.org/abs/2504.21801)|2025|DeepSeek-AI|—（待生成笔记）|
 |[00250](https://arxiv.org/abs/2505.09343)|[Insights into DeepSeek-V3: Scaling Challenges and Reflections on Hardware for AI Architectures](https://arxiv.org/abs/2505.09343)|2025|DeepSeek-AI|—（待生成笔记）|
-|[00251](https://arxiv.org/abs/2601.20552)|[DeepSeek-OCR 2: Visual Causal Flow](https://arxiv.org/abs/2601.20552)|2026|DeepSeek-AI|—（待生成笔记）|
+|[00251](https://arxiv.org/abs/2601.20552)|[DeepSeek-OCR 2: Visual Causal Flow](https://arxiv.org/abs/2601.20552)|2026|DeepSeek-AI|[笔记](./notes/papers/2601.20552-v1-deepseek-ocr2/note.md)|
 |[00252](https://arxiv.org/abs/2602.21548)|[DualPath: Breaking the Storage Bandwidth Bottleneck in Agentic LLM Inference](https://arxiv.org/abs/2602.21548)|2026|DeepSeek-AI|—（待生成笔记）|
 
 ### KimiTeam
