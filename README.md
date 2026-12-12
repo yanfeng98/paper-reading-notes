@@ -39,7 +39,7 @@
 |[00236](https://arxiv.org/abs/2405.04434)|[DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model](https://arxiv.org/abs/2405.04434)|2024|DeepSeek-AI|[笔记](./notes/papers/2405.04434-v5-deepseek-v2/note.md)|
 |[00237](https://arxiv.org/abs/2401.02954)|[DeepSeek LLM: Scaling Open-Source Language Models with Longtermism](https://arxiv.org/abs/2401.02954)|2024|DeepSeek-AI|[笔记](./notes/papers/2401.02954-v1-deepseek-llm/note.md)|
 |[00238](https://arxiv.org/abs/2401.06066)|[DeepSeekMoE: Towards Ultimate Expert Specialization in Mixture-of-Experts Language Models](https://arxiv.org/abs/2401.06066)|2024|DeepSeek-AI|[笔记](./notes/papers/2401.06066-v1-deepseekmoe/note.md)|
-|[00239](https://arxiv.org/abs/2401.14196)|[DeepSeek-Coder: When the Large Language Model Meets Programming -- The Rise of Code Intelligence](https://arxiv.org/abs/2401.14196)|2024|DeepSeek-AI|—（待生成笔记）|
+|[00239](https://arxiv.org/abs/2401.14196)|[DeepSeek-Coder: When the Large Language Model Meets Programming -- The Rise of Code Intelligence](https://arxiv.org/abs/2401.14196)|2024|DeepSeek-AI|[笔记](./notes/papers/2401.14196-v2-deepseek-coder/note.md)|
 |[00240](https://arxiv.org/abs/2403.05525)|[DeepSeek-VL: Towards Real-World Vision-Language Understanding](https://arxiv.org/abs/2403.05525)|2024|DeepSeek-AI|—（待生成笔记）|
 |[00241](https://arxiv.org/abs/2405.14333)|[DeepSeek-Prover: Advancing Theorem Proving in LLMs through Large-Scale Synthetic Data](https://arxiv.org/abs/2405.14333)|2024|DeepSeek-AI|—（待生成笔记）|
 |[00242](https://arxiv.org/abs/2406.11931)|[DeepSeek-Coder-V2: Breaking the Barrier of Closed-Source Models in Code Intelligence](https://arxiv.org/abs/2406.11931)|2024|DeepSeek-AI|—（待生成笔记）|
