@@ -90,12 +90,12 @@
 
 ### GRPO：把 critic 换成一个组
 
-PPO 用 value function 估计 baseline，再做 GAE；GRPO 对每个问题采样 `G` 条输出，用 reward model 打分，再在组内做减均值、除标准差：
+PPO 用 value function 估计 baseline，再做 GAE；GRPO 对每个问题采样 $G$ 条输出，用 reward model 打分，再在组内做减均值、除标准差：
 
 - 组均值就是 baseline，组内标准差就是尺度；
 - 归一化后的奖励直接作为该条输出所有 token 的 advantage（outcome supervision）；
 - 如果 reward model 给的是每一步的分数，则把「当前步及其后所有步」的归一化奖励相加，作为该 token 的 advantage（process supervision）；
-- KL 不再塞进 reward，而是把 `π_θ` 与 `π_ref` 的 KL 估计直接加进 loss，避免 KL 项污染 advantage 的计算。
+- KL 不再塞进 reward，而是把 $\pi_\theta$ 与 $\pi_{\mathrm{ref}}$ 的 KL 估计直接加进 loss，避免 KL 项污染 advantage 的计算。
 
 这样省掉了与策略同规模的 critic；同时，组内比较与 reward model 的训练方式一致——reward model 通常就是在同一问题的两条回答之间做比较。
 
@@ -103,9 +103,9 @@ PPO 用 value function 估计 baseline，再做 GAE；GRPO 对每个问题采样
 
 论文把训练方法写成同一个策略梯度形式：
 
-- 数据源 `D`：离线（SFT 数据、SFT 模型的采样）还是在线（当前策略的采样）；
-- 奖励函数 `π_rf`：规则（答案对错）还是模型（reward model）；
-- 算法 `A`：把奖励处理成梯度系数 `GC`，决定对每个 token 加多少权、是正还是负。
+- 数据源 $\mathcal{D}$：离线（SFT 数据、SFT 模型的采样）还是在线（当前策略的采样）；
+- 奖励函数 $\pi_{rf}$：规则（答案对错）还是模型（reward model）；
+- 算法 $\mathcal{A}$：把奖励处理成梯度系数 $GC$，决定对每个 token 加多少权、是正还是负。
 
 在这个视角下，SFT 是「数据来自人工、奖励视为人类选择（Table 10 的奖励列记 —）、系数恒为 1」的退化 RL；RFT 是「离线采样 + 规则奖励 + 只对正确样本加 1」；DPO 是「离线成对比较 + 规则奖励 + sigmoid 系数」；PPO/GRPO 是「在线采样 + 模型奖励 + 按 advantage 缩放」。
 
@@ -126,36 +126,36 @@ PPO 用 value function 估计 baseline，再做 GAE；GRPO 对每个问题采样
 
 | 符号 | 含义 |
 | --- | --- |
-| `q` | 一道题（question） |
-| `o` | 一条完整输出（output），`o_t` 是第 t 个 token，`o_<t` 是它之前的 token |
-| \|o\| | 输出长度（token 数；原文记作竖线 o 竖线） |
-| `G` | 同一问题采样的输出条数（组大小） |
-| `i` | 组内第 i 条输出，`i = 1,…,G` |
-| `π_θ` | 当前策略（正在训练的语言模型） |
-| `π_old` | 采样时使用的旧策略；GRPO 里通常就是上一步的策略 |
-| `π_ref` | 参考策略，通常是初始 SFT 模型；迭代 GRPO 里会重置为当前策略 |
-| `π_sft` | SFT 后的策略，RFT/DPO 的采样来源 |
-| `r_φ` | reward model，参数为 φ |
-| `r_i` | 第 i 条输出的奖励 |
-| `R` | 一组输出（或一组步骤）的奖励集合 |
-| `A_t` | PPO 在 token t 上的 advantage（由 GAE 与 value function 得到） |
-| `Â_i,t` | GRPO 对第 i 条输出第 t 个 token 的组相对 advantage |
-| `ε` | PPO/GRPO 的 clip 范围 |
-| `β` | KL 正则系数 |
-| `D_KL` | KL 散度估计 |
-| `D` | 训练数据源 |
-| `P_sft` | SFT 数据分布 |
-| `GC_A` | 算法 A 产生的梯度系数（gradient coefficient） |
-| `I(o)` | 指示函数：答案正确为 1，错误为 0 |
-| `index(j)` | 第 j 个推理步骤的结束 token 下标 |
-| `K_i` | 第 i 条输出的推理步骤数 |
-| `μ` | 每次探索后允许的策略更新次数 |
+| $q$ | 一道题（question） |
+| $o$ | 一条完整输出（output），$o_t$ 是第 $t$ 个 token，$o_{<t}$ 是它之前的 token |
+| $\lvert o\rvert$ | 输出长度（token 数；原文记作竖线 o 竖线） |
+| $G$ | 同一问题采样的输出条数（组大小） |
+| $i$ | 组内第 $i$ 条输出，$i = 1,\ldots,G$ |
+| $\pi_\theta$ | 当前策略（正在训练的语言模型） |
+| $\pi_{\mathrm{old}}$ | 采样时使用的旧策略；GRPO 里通常就是上一步的策略 |
+| $\pi_{\mathrm{ref}}$ | 参考策略，通常是初始 SFT 模型；迭代 GRPO 里会重置为当前策略 |
+| $\pi_{\mathrm{sft}}$ | SFT 后的策略，RFT/DPO 的采样来源 |
+| $r_\varphi$ | reward model，参数为 $\varphi$ |
+| $r_i$ | 第 $i$ 条输出的奖励 |
+| $R$ | 一组输出（或一组步骤）的奖励集合 |
+| $A_t$ | PPO 在 token $t$ 上的 advantage（由 GAE 与 value function 得到） |
+| $\hat A_{i,t}$ | GRPO 对第 $i$ 条输出第 $t$ 个 token 的组相对 advantage |
+| $\varepsilon$ | PPO/GRPO 的 clip 范围 |
+| $\beta$ | KL 正则系数 |
+| $D_{\mathrm{KL}}$ | KL 散度估计 |
+| $\mathcal{D}$ | 训练数据源 |
+| $P_{\mathrm{sft}}$ | SFT 数据分布 |
+| $GC_{\mathcal{A}}$ | 算法 $\mathcal{A}$ 产生的梯度系数（gradient coefficient） |
+| $\mathbb{I}(o)$ | 指示函数：答案正确为 1，错误为 0 |
+| $index(j)$ | 第 $j$ 个推理步骤的结束 token 下标 |
+| $K_i$ | 第 $i$ 条输出的推理步骤数 |
+| $\mu$ | 每次探索后允许的策略更新次数 |
 
 ### 前置知识：读懂本节所需的背景
 
-**策略梯度**。语言模型的 RL 仍是「提高高奖励序列的概率、降低低奖励序列的概率」：对参数 θ 求梯度，核心是 `∇θ log πθ(o_t | q, o_<t)` 乘以一个系数。系数怎么来，决定了算法是 SFT、RFT、DPO 还是 PPO/GRPO。
+**策略梯度**。语言模型的 RL 仍是「提高高奖励序列的概率、降低低奖励序列的概率」：对参数 $\theta$ 求梯度，核心是 $\nabla_\theta \log \pi_\theta(o_t \mid q, o_{<t})$ 乘以一个系数。系数怎么来，决定了算法是 SFT、RFT、DPO 还是 PPO/GRPO。
 
-**PPO 的 actor-critic**。PPO 同时训练策略 `π_θ` 与 value function `V_ψ`；value function 估计每个状态的价值，GAE 用它和实际奖励计算 advantage `A_t`，再用 `A_t` 给策略梯度加权。PPO 还会把当前策略与旧策略的概率比裁到 `[1-ε, 1+ε]`，防止一次更新走太远。标准 RLHF 还会在奖励里减去相对参考模型的 KL，避免策略为了骗 reward model 而偏离太远。
+**PPO 的 actor-critic**。PPO 同时训练策略 $\pi_\theta$ 与 value function $V_\psi$；value function 估计每个状态的价值，GAE 用它和实际奖励计算 advantage $A_t$，再用 $A_t$ 给策略梯度加权。PPO 还会把当前策略与旧策略的概率比裁到 $[1-\varepsilon, 1+\varepsilon]$，防止一次更新走太远。标准 RLHF 还会在奖励里减去相对参考模型的 KL，避免策略为了骗 reward model 而偏离太远。
 
 **为什么 LLM 里的 critic 贵**。value function 通常与策略同规模；在 LLM 里，reward model 往往只在整条输出结束时给一个分数，但 value function 要在每个 token 上给出估计，训练信号与模型规模都不友好。GRPO 的动机就是把这部分省掉。
 
@@ -193,7 +193,7 @@ Table 1 是全文最直接的数据证据：同一 1.3B 模型、同一 150B tok
 DeepSeekMath-Base 7B 以 DeepSeek-Coder-Base-v1.5 7B 为初始化，继续训练 500B token（§2.3）：
 
 - 56% DeepSeekMath Corpus，4% AlgebraicStack，10% arXiv，20% GitHub 代码，10% 英文/中文自然语言（Common Crawl）。
-- 训练设置沿用 §2.2.1 的 AdamW（β₁=0.9、β₂=0.95、weight decay 0.1）、2,000 步 warmup；与 1.3B 实验不同的是最大学习率 4.2e-4、batch 10M token。
+- 训练设置沿用 §2.2.1 的 AdamW（$\beta_{1}=0.9$、$\beta_{2}=0.95$、weight decay 0.1）、2,000 步 warmup；与 1.3B 实验不同的是最大学习率 4.2e-4、batch 10M token。
 - 评测分三块：无工具的 few-shot CoT（Table 2）、有工具的 program-of-thought 与 Isabelle 形式化证明（Table 3）、通用语言理解/推理/代码（Table 4）。
 
 Table 2 的完整结果：
@@ -235,7 +235,7 @@ PPO 的目标（原文 Eq 1）：
 \mathcal{J}_{\mathrm{PPO}}(\theta)=\mathbb{E}_{q\sim P(Q),\,o\sim\pi_{\theta_{\mathrm{old}}}(O|q)}\left[\frac{1}{|o|}\sum_{t=1}^{|o|}\min\left(\frac{\pi_\theta(o_t|q,o_{<t})}{\pi_{\theta_{\mathrm{old}}}(o_t|q,o_{<t})}A_t,\ \mathrm{clip}\left(\frac{\pi_\theta(o_t|q,o_{<t})}{\pi_{\theta_{\mathrm{old}}}(o_t|q,o_{<t})},1-\varepsilon,1+\varepsilon\right)A_t\right)\right]
 ```
 
-白话读法：对每个 token 算新旧策略的概率比，乘以 advantage；如果比率跑出 `[1-ε, 1+ε]`，就把它裁回边界，取「未裁」与「裁后」的较小者。`A_t` 由 GAE 基于奖励 `{r_{≥t}}` 与学到的 value function `V_ψ` 计算。
+白话读法：对每个 token 算新旧策略的概率比，乘以 advantage；如果比率跑出 $[1-\varepsilon, 1+\varepsilon]$，就把它裁回边界，取「未裁」与「裁后」的较小者。$A_t$ 由 GAE 基于奖励 $\{r_{\ge t}\}$ 与学到的 value function $V_\psi$ 计算。
 
 标准 RLHF 还会在 reward 里减 KL（原文 Eq 2）：
 
@@ -243,7 +243,7 @@ PPO 的目标（原文 Eq 1）：
 r_t=r_\varphi(q,o_{\le t})-\beta\log\frac{\pi_\theta(o_t|q,o_{<t})}{\pi_{\mathrm{ref}}(o_t|q,o_{<t})}
 ```
 
-白话读法：第 t 个 token 的奖励等于 reward model 的分数，减去「当前策略相对参考策略多给了这个 token 多少概率」的惩罚；β 控制惩罚强度。
+白话读法：第 t 个 token 的奖励等于 reward model 的分数，减去「当前策略相对参考策略多给了这个 token 多少概率」的惩罚；$\beta$ 控制惩罚强度。
 
 PPO 的问题是 value function 通常与策略同规模，显存和计算都重；而且 reward model 往往只在最后一个 token 给分，逐 token 的 value 很难学准。GRPO 因此不再训练 value function，改用「同一问题的一组输出」的组内统计量做 baseline。
 
@@ -255,17 +255,17 @@ GRPO 的目标（原文 Eq 3）：
 \mathcal{J}_{\mathrm{GRPO}}(\theta)=\mathbb{E}_{q\sim P(Q),\,\{o_i\}_{i=1}^{G}\sim\pi_{\theta_{\mathrm{old}}}(O|q)}\left[\frac{1}{G}\sum_{i=1}^{G}\frac{1}{|o_i|}\sum_{t=1}^{|o_i|}\left(\min\left(\frac{\pi_\theta(o_{i,t}|q,o_{i,<t})}{\pi_{\theta_{\mathrm{old}}}(o_{i,t}|q,o_{i,<t})}\hat A_{i,t},\ \mathrm{clip}\left(\frac{\pi_\theta(o_{i,t}|q,o_{i,<t})}{\pi_{\theta_{\mathrm{old}}}(o_{i,t}|q,o_{i,<t})},1-\varepsilon,1+\varepsilon\right)\hat A_{i,t}\right)-\beta D_{\mathrm{KL}}[\pi_\theta\|\pi_{\mathrm{ref}}]\right)\right]
 ```
 
-白话读法：和 PPO 一样做概率比裁剪，但 advantage 换成组内相对的 `Â_i,t`；KL 不再进 reward，而是直接在 loss 里减。`D_KL` 用下面的无偏估计（原文 Eq 4）：
+白话读法：和 PPO 一样做概率比裁剪，但 advantage 换成组内相对的 $\hat A_{i,t}$；KL 不再进 reward，而是直接在 loss 里减。$D_{\mathrm{KL}}$ 用下面的无偏估计（原文 Eq 4）：
 
 ```math
 D_{\mathrm{KL}}[\pi_\theta\|\pi_{\mathrm{ref}}]=\frac{\pi_{\mathrm{ref}}(o_{i,t}|q,o_{i,<t})}{\pi_\theta(o_{i,t}|q,o_{i,<t})}-\log\frac{\pi_{\mathrm{ref}}(o_{i,t}|q,o_{i,<t})}{\pi_\theta(o_{i,t}|q,o_{i,<t})}-1
 ```
 
-白话读法：这是 `π_ref/π_θ - log(π_ref/π_θ) - 1`，对任意正比值都非负；它把「参考策略比当前策略更可能给这个 token」的程度变成惩罚。
+白话读法：这是 $\pi_{\mathrm{ref}}/\pi_\theta-\log(\pi_{\mathrm{ref}}/\pi_\theta)-1$，对任意正比值都非负；它把「参考策略比当前策略更可能给这个 token」的程度变成惩罚。
 
 #### 4.3 outcome 与 process supervision
 
-**Outcome supervision**：每题采样 `G` 条输出，reward model 给每条一个分数 `r_i`；在组内减均值、除标准差，得到归一化奖励 `r̃_i`，并把整条输出所有 token 的 advantage 都设成它：
+**Outcome supervision**：每题采样 $G$ 条输出，reward model 给每条一个分数 $r_i$；在组内减均值、除标准差，得到归一化奖励 $\tilde r_i$，并把整条输出所有 token 的 advantage 都设成它：
 
 ```math
 \hat A_{i,t}=\tilde r_i=\frac{r_i-\mathrm{mean}(\mathbf r)}{\mathrm{std}(\mathbf r)}
@@ -273,7 +273,7 @@ D_{\mathrm{KL}}[\pi_\theta\|\pi_{\mathrm{ref}}]=\frac{\pi_{\mathrm{ref}}(o_{i,t}
 
 白话读法：一条输出里每个 token 共享同一个「这条回答在组内相对多好」的信号；组均值就是 baseline，组标准差负责尺度归一化。
 
-**Process supervision**：process reward model 在每个推理步骤结束时给分，得到 `R = {{r_i^{index(1)},…,r_i^{index(K_i)}}}`；先对所有步骤分数做组内归一化，再把 token t 的 advantage 设为「当前步及其后所有步」的归一化奖励之和：
+**Process supervision**：process reward model 在每个推理步骤结束时给分，得到 $R=\{\{r_i^{index(1)},\ldots,r_i^{index(K_i)}\}\}$；先对所有步骤分数做组内归一化，再把 token t 的 advantage 设为「当前步及其后所有步」的归一化奖励之和：
 
 ```math
 \hat A_{i,t}=\sum_{index(j)\ge t}\tilde r_i^{index(j)}
@@ -285,14 +285,14 @@ D_{\mathrm{KL}}[\pi_\theta\|\pi_{\mathrm{ref}}]=\frac{\pi_{\mathrm{ref}}(o_{i,t}
 
 Algorithm 1 的流程（原文 p14）：
 
-1. 用初始策略 `π_init` 初始化 `π_θ`；
-2. 每一轮迭代把参考模型设为当前策略 `π_ref ← π_θ`；
-3. 每个 step 从数据里采一个 batch，令 `π_old ← π_θ`，对每个问题采 `G` 条输出，reward model 打分，算组相对 advantage；
-4. 做 `μ` 次 GRPO 更新；
+1. 用初始策略 $\pi_{\mathrm{init}}$ 初始化 $\pi_\theta$；
+2. 每一轮迭代把参考模型设为当前策略 $\pi_{\mathrm{ref}}\leftarrow\pi_\theta$；
+3. 每个 step 从数据里采一个 batch，令 $\pi_{\mathrm{old}}\leftarrow\pi_\theta$，对每个问题采 $G$ 条输出，reward model 打分，算组相对 advantage；
+4. 做 $\mu$ 次 GRPO 更新；
 5. 用 policy 的新采样继续训练 reward model，replay 中混入 10% 历史数据；
 6. 重复，输出最终策略。
 
-主 RL 实验里策略在每次探索后只更新一次（即 `μ=1` 的效果），迭代实验做了两轮。这样做的原因是：策略变强后，旧 reward model 可能不再能区分新策略的输出；用新策略的采样继续训练 RM，并重置 reference，能让 reward 跟上策略。
+主 RL 实验里策略在每次探索后只更新一次（即 $\mu=1$ 的效果），迭代实验做了两轮。这样做的原因是：策略变强后，旧 reward model 可能不再能区分新策略的输出；用新策略的采样继续训练 RM，并重置 reference，能让 reward 跟上策略。
 
 主实验的 RM 设置补充：初始 reward model 以 DeepSeekMath-Base 7B 初始化，学习率 2e-5；训练集按 Math-Shepherd（Wang et al., 2023b）的方式构造。原文只说明它从 7B Base 初始化，没有给 RM 的独立规模/结构、训练数据量，也没有给 RM 的准确率/校准指标。
 
@@ -308,7 +308,7 @@ Algorithm 1 的流程（原文 p14）：
 \nabla_\theta \mathcal{J}_{\mathcal{A}}(\theta)=\mathbb{E}_{(q,o)\sim\mathcal{D}}\left[\frac{1}{|o|}\sum_{t=1}^{|o|}GC_{\mathcal{A}}(q,o,t,\pi_{rf})\nabla_\theta\log\pi_\theta(o_t|q,o_{<t})\right]
 ```
 
-白话读法：不管什么方法，都是在「数据源 `D` 上采到的 (q,o)」上，对每个 token 的 log 概率求梯度，再乘一个由算法 A 和奖励函数 `π_rf` 决定的系数 `GC`。三个自由度就是：
+白话读法：不管什么方法，都是在「数据源 $\mathcal{D}$ 上采到的 $(q,o)$」上，对每个 token 的 log 概率求梯度，再乘一个由算法 $\mathcal{A}$ 和奖励函数 $\pi_{rf}$ 决定的系数 $GC$。三个自由度就是：
 
 - **数据源**：离线（SFT 数据 / SFT 模型采样）还是在线（当前策略采样）；
 - **奖励函数**：规则（答案对错）还是模型（reward model）；
@@ -318,14 +318,14 @@ Table 10 的完整对照：
 
 | 方法 | 数据源 | 奖励函数 | 梯度系数 |
 | --- | --- | --- | --- |
-| SFT | `q, o ~ P_sft(Q,O)` | — | 1 |
-| RFT | `q ~ P_sft(Q), o ~ π_sft(O\|q)` | Rule | Eq (10) |
-| DPO | `q ~ P_sft(Q), o+, o- ~ π_sft(O\|q)` | Rule | Eq (14) |
-| Online RFT | `q ~ P_sft(Q), o ~ π_θ(O\|q)` | Rule | Eq (10) |
-| PPO | `q ~ P_sft(Q), o ~ π_θ(O\|q)` | Model | Eq (18) |
-| GRPO | `q ~ P_sft(Q), {o_i} ~ π_θ(O\|q)` | Model | Eq (21) |
+| SFT | $q,o\sim P_{\mathrm{sft}}(Q,O)$ | — | 1 |
+| RFT | $q\sim P_{\mathrm{sft}}(Q),\ o\sim\pi_{\mathrm{sft}}(O\mid q)$ | Rule | Eq (10) |
+| DPO | $q\sim P_{\mathrm{sft}}(Q),\ o^+,o^-\sim\pi_{\mathrm{sft}}(O\mid q)$ | Rule | Eq (14) |
+| Online RFT | $q\sim P_{\mathrm{sft}}(Q),\ o\sim\pi_\theta(O\mid q)$ | Rule | Eq (10) |
+| PPO | $q\sim P_{\mathrm{sft}}(Q),\ o\sim\pi_\theta(O\mid q)$ | Model | Eq (18) |
+| GRPO | $q\sim P_{\mathrm{sft}}(Q),\ \{o_i\}\sim\pi_\theta(O\mid q)$ | Model | Eq (21) |
 
-注：Table 10 的数据源写 `π_θ`；正文在讲 PPO/GRPO 时区分 `π_old`（采样时）与 `π_θ`（当前），读表时不要把两者混为一谈。
+注：Table 10 的数据源写 $\pi_\theta$；正文在讲 PPO/GRPO 时区分 $\pi_{\mathrm{old}}$（采样时）与 $\pi_\theta$（当前），读表时不要把两者混为一谈。
 
 附录给出的四个关键梯度系数：
 

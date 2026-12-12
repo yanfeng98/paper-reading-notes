@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""doc_lint.py — 跨论文方法汇总文档的机械检查（仅标准库，只读）。
+r"""doc_lint.py — 跨论文方法汇总文档的机械检查（仅标准库，只读）。
 
 用法:
     python3 -I doc_lint.py <doc.md> [<doc2.md> ...]
@@ -18,6 +18,13 @@
      `splitLineToFitWidth does not support newlines in the line`，导致整页渲染失败
      （标签较短时可能侥幸通过）。此项按「提示」输出，不改变退出码；建议改用
      `①②③`、`第 1 步` 或去掉 `<br>`。
+  8. 公式或行内代码里用了站点 MathJax 加载不到/未定义的 TeX 命令（`\bm`、`\boldsymbol`、`\color`、
+     `\cancel`、`\enclose`、`\braket`、`\unicode`、`\href`、`\argmax` 等）：`\bm` 会排成
+     红字且不写 `data-mjx-error`，`\boldsymbol` 抛错并让整页公式失效。按「提示」输出，
+     建议改用 `\mathbf`、`\arg\max` 等受支持写法。
+  9. 行内代码里像数学记号的内容（`y_i`、`A_t`、`π_θ`）或 LaTeX 命令（`\mathcal R`）：
+     网页上会原样显示成等宽代码（实际发生过：整张符号表写成行内代码）。按「提示」输出；
+     API 名、路径、命令、配置名（`d_model`、`step_end`）不算。
 
 约定：独立公式块首选 **```math 围栏**（站点与 GitHub 都支持，列表项内也可用；新文档一律用它）；短行内公式用 `$…$`，由站点 MathJax 渲染。仅为兼容
 旧文档才接受顶格的 $$ 起止（各自单独成行）。**单行 $$…$$ 与带缩进/列表项内的 $$ 在 GitHub 上
@@ -45,6 +52,62 @@ INLINE_MATH = re.compile(
 INLINE_MATH_MARKER = re.compile(
     r"[_^\\{}]|[=<>≤≥≈≠≃→←↔↦⊕⊙∘∈∉⊂⊆∪∩]|[πθαβγδεζηικλμνξρστυφχψωΔΩΨΦΛΣΠΓΘΞ]"
 )
+
+# 站点 vendor 的 tex-svg.js 是自定义构建，下列命令会按需去加载缺失的 TeX 扩展：
+# 找不到扩展时 `\boldsymbol` 一类直接抛错、整页公式全部不渲染，`\bm` 一类只把片段
+# 排成红色却仍算「渲染成功」。两类都不会让 build/check_render 失败，所以在这里提示。
+UNSUPPORTED_TEX = {
+    "bm", "boldsymbol", "color", "textcolor", "colorbox", "fcolorbox", "definecolor",
+    "cancel", "bcancel", "xcancel", "cancelto", "enclose", "bbox",
+    "bra", "ket", "braket", "Braket", "set", "Set",
+    "unicode", "href", "url", "class", "cssId", "htmlClass", "htmlId", "htmlStyle", "style",
+    "mathclap", "mathllap", "mathrlap", "overgroup", "undergroup",
+    "xleftrightarrow", "xRightarrow", "toggle", "mathtip", "texttip",
+    "argmax", "argmin", "edef", "gdef", "raisebox", "displaylimits",
+}
+
+# 行内代码里的「单字母 + 短下标」几乎总是数学记号（`y_i`、`A_t`、`π_θ`、`N_RFT`）；
+# 多字母基底的 `step_end`、`no_op`、`d_model` 这类代码名不在此列。
+MATH_IN_CODE = re.compile(
+    r"[A-Za-z\u0370-\u03ff](?:[_^]\{?[^{}\s]{1,3}\}?)+"
+)
+# 形如 `\boxed{}` 的整段只是原文要求模型输出的字面 token，不算「公式写进了行内代码」。
+VERBATIM_TEX_TOKEN = re.compile(r"\\[A-Za-z]+\{\}")
+# 路径/URL 里也会出现反斜杠（`C:\Users\to\file`、`~/a/b\to`），不能当 LaTeX。
+PATH_LIKE = re.compile(r"(?:[A-Za-z]:\\|https?://|(?:^|[\s(\"'])(?:~|\.{1,2})?/)")
+# 常见的数学命令：行内代码里出现这些，基本可以断定是公式而不是代码。
+# 用白名单而不是「反斜杠 + 字母」，避免把字符串里的 `\nFree` 当成命令。
+MATH_COMMANDS = {
+    "mathcal", "mathbf", "mathbb", "mathrm", "mathsf", "mathfrak", "boldsymbol", "bm",
+    "hat", "tilde", "bar", "vec", "dot", "ddot", "frac", "dfrac", "tfrac", "binom",
+    "sqrt", "sum", "prod", "int", "oint", "log", "ln", "exp", "min", "max", "arg",
+    "left", "right", "big", "Big", "bigl", "bigr", "Bigl", "Bigr", "cdot", "times",
+    "le", "leq", "ge", "geq", "ne", "neq", "approx", "sim", "simeq", "propto",
+    "in", "notin", "subset", "subseteq", "supset", "supseteq", "cup", "cap",
+    "odot", "oplus", "otimes", "lVert", "rVert", "lvert", "rvert", "vert", "mid",
+    "lfloor", "rfloor", "lceil", "rceil", "langle", "rangle", "vert", "parallel",
+    "alpha", "beta", "gamma", "delta", "epsilon", "varepsilon", "zeta", "eta",
+    "theta", "vartheta", "iota", "kappa", "lambda", "mu", "nu", "xi", "pi", "rho",
+    "sigma", "tau", "upsilon", "phi", "varphi", "chi", "psi", "omega",
+    "Gamma", "Delta", "Theta", "Lambda", "Xi", "Pi", "Sigma", "Phi", "Psi", "Omega",
+    "operatorname", "mathop", "text", "textbf", "textit", "boxed", "underbrace",
+    "overbrace", "begin", "end", "quad", "qquad", "dots", "cdots", "ldots", "vdots",
+    "prime", "partial", "infty", "to", "rightarrow", "leftarrow", "mapsto",
+    "Rightarrow", "iff", "forall", "exists", "neg", "wedge", "land", "star", "circ",
+}
+
+
+def math_command_warnings(text: str, lineno: int, where: str) -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+    for name in re.findall(r"\\([A-Za-z]+)", text):
+        if name in UNSUPPORTED_TEX and name not in seen:
+            seen.add(name)
+            out.append(
+                f"行 {lineno}: {where}用了 `\\{name}`，站点 MathJax 没有这个命令"
+                "（会红字或让整页公式失效），请换等价的受支持写法"
+            )
+    return out
 
 
 def inline_math_allowed(content: str) -> bool:
@@ -130,6 +193,8 @@ def lint(path: str) -> tuple[list[str], list[str], int, int, int]:
                 warning = mermaid_label_warning(lineno, line)
                 if warning:
                     warnings.append(warning)
+            elif info.startswith("```math"):
+                warnings.extend(math_command_warnings(line, lineno, "公式块"))
             continue
 
         stripped = line.strip()
@@ -192,7 +257,7 @@ def lint(path: str) -> tuple[list[str], list[str], int, int, int]:
         # 站点 MathJax 把 $…$ 当行内公式：先剥掉合法的行内公式，再做 HTML / $
         # 检查，避免把公式里的 `<p`、`<untracked>` 误报成裸 HTML。
         # 合法 span 必须紧贴非空白字符；数字开头且无数学记号的内容按货币处理、不剥掉。
-        prose_masked, line_math, _ = split_inline_math(prose_no_link_target)
+        prose_masked, line_math, math_contents = split_inline_math(prose_no_link_target)
         inline_math += line_math
 
         for match in HTML_TAG.finditer(prose_masked):
@@ -204,6 +269,34 @@ def lint(path: str) -> tuple[list[str], list[str], int, int, int]:
             problems.append(
                 f"行 {lineno}: 公式块外出现未配对的 '$'（行内公式需写成 $…$；若是货币符号，请放进行内代码或改写为「美元」）"
             )
+
+        # 行内公式里用了站点不支持的 TeX 命令：`\bm` 会红字、`\boldsymbol` 会让整页公式失效。
+        if line_math:
+            for content in math_contents:
+                warnings.extend(math_command_warnings(content, lineno, "行内公式"))
+        # 行内代码里的数学记号/LaTeX：网页上会原样显示成代码（符号表整表中招过）。
+        for span in re.finditer(r"`([^`]*)`", line):
+            content = span.group(1)
+            if "\\" in content:
+                warnings.extend(math_command_warnings(content, lineno, "行内代码"))
+                # 反斜杠紧跟在字母/数字后多半是路径分隔符（`path\to`），不是 LaTeX 命令
+                latex_cmds = re.findall(r"(?<![A-Za-z0-9])\\([A-Za-z]+)", content)
+                if (
+                    any(cmd in MATH_COMMANDS for cmd in latex_cmds)
+                    and not VERBATIM_TEX_TOKEN.fullmatch(content.strip())
+                    and not PATH_LIKE.search(content)
+                ):
+                    warnings.append(
+                        f"行 {lineno}: 行内代码里有 LaTeX（{content[:40]}），网页会显示原文；"
+                        "数学记号请改用 $…$"
+                    )
+            elif MATH_IN_CODE.fullmatch(content.strip()) and not re.search(
+                r"\.(py|md|json|ya?ml|js|mjs|ts|css|html)$", content
+            ):
+                warnings.append(
+                    f"行 {lineno}: 行内代码 `{content}` 看起来是数学记号，"
+                    "网页会显示成代码；如确为公式请改用 $…$"
+                )
 
         for match in MD_LINK.finditer(prose):
             target = match.group(1).strip()

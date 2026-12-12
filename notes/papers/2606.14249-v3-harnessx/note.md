@@ -19,7 +19,7 @@
 
 - **解决什么**：harness（prompt／工具／记忆／控制流）决定 agent 能力，却仍是手工的、静态的、架构上纠缠的；harness 工程与模型训练又彼此隔离。
 - **核心方法**：组合层把 harness 变成类型化、可替换的一阶对象；适应层 AEGIS 用 trace 驱动的四阶段流水线做演化；共演化层让 harness 编辑与模型 RL 共用同一批轨迹。
-- **关键结果**：15 格里 14 格改善，平均 +14.5 个百分点、最高 +44.0（ALFWorld／Qwen3.5-9B）；单 harness 在 GAIA 上停滞甚至崩塌，变体隔离把 GAIA／GPT-5.4 从 Δ=0.0 拉到 +13.6；共演化再在 harness-only 峰值上加 4.7。
+- **关键结果**：15 格里 14 格改善，平均 +14.5 个百分点、最高 +44.0（ALFWorld／Qwen3.5-9B）；单 harness 在 GAIA 上停滞甚至崩塌，变体隔离把 GAIA／GPT-5.4 从 $\Delta=0.0$ 拉到 +13.6；共演化再在 harness-only 峰值上加 4.7。
 - **适合什么**：能拿到完整执行 trace、且有固定 verifier 的长程 agent 任务；能力受限的小模型 + 愿意付一次性演化算力时收益最大。
 - **一句话定位**：它卖的不是更强的 agent，而是「改 harness」这件事的工程约束——类型系统负责可组合，确定性门负责不回归，共享 buffer 负责不浪费轨迹。
 
@@ -285,9 +285,9 @@ J_{\mathrm{GRPO}}(\theta)=\mathbb E_{x,\tau_i\sim\mathcal B}\Big[\min\big(\rho_i
 
 *Figure 4（p16）：GAIA-103／Sonnet 4.6 的 pass@2 逐轮轨迹；原文注记标出 treadmill、metric masking 与「apparent peak, noise-inflated」，峰值 83.5 在 R11。*
 
-- **15 格中 14 格改善，平均 +14.5 个百分点**：15 格 Δ 之和 218.2，除以 15 得 14.55（本笔记复算；口径为百分点的算术平均，非相对提升）。最高 +44.0 出现在 ALFWorld／Qwen3.5-9B。
+- **15 格中 14 格改善，平均 +14.5 个百分点**：15 格 $\Delta$ 之和 218.2，除以 15 得 14.55（本笔记复算；口径为百分点的算术平均，非相对提升）。最高 +44.0 出现在 ALFWorld／Qwen3.5-9B。
 - **增益与基线强弱反相关，收敛速度跟随失败模式集中度**：最弱 agent 收益最大——ALFWorld +44.0（基线 53.0）、GAIA +17.1（基线 20.3）、SWE-bench +18.2（基线 23.6），强模型增益更小；ALFWorld 上跨家族（GPT +20.9、Qwen +44.0）反而比同家族（Sonnet +11.2）更大，说明跟的是基线强弱而非与 meta-agent 的家族亲疏。收敛上，ALFWorld（GPT-5.4）R4 见顶、SWE-bench 全部 agent R2–R3 见顶，两者失败都集中在 1–2 类组件；GAIA（Sonnet）要 11 轮，因为失败横跨 prompt／tool／processor／configuration 四类组件。
-- **唯一停滞格暴露单 harness 的失效**：GAIA／GPT-5.4 Δ=0.0。变体隔离把同一 run 的 final 从 49.5 拉到 87.4（peak 73.8→87.4，peak–final 落差 −24.3→0.0），演化 token 从 143.7M 降到 107.8M。Global 策略 R4 早峰后持续退化，作者用「peak–final 落差远超 n=103 时每轮二项 95% CI ±8.5%」排除评测噪声，判定为 catastrophic forgetting。
+- **唯一停滞格暴露单 harness 的失效**：GAIA／GPT-5.4 $\Delta=0.0$。变体隔离把同一 run 的 final 从 49.5 拉到 87.4（peak 73.8→87.4，peak–final 落差 −24.3→0.0），演化 token 从 143.7M 降到 107.8M。Global 策略 R4 早峰后持续退化，作者用「peak–final 落差远超 n=103 时每轮二项 95% CI ±8.5%」排除评测噪声，判定为 catastrophic forgetting。
 - **四阶段架构的准确率增益不显著，效率增益显著**：AEGIS 87.4 vs CC SDK 86.4（差 1.0，落在 n=103 的一个标准误 ~3.3% 内）；token 107.8M vs 123.1M。作者的解释是：变体隔离下、meta-agent 足够强时，准确率主要来自基础设施（类型化组件使隔离可行、结构化 trace 使诊断可行），四阶段贡献的是效率与可解释性。
 - **共演化越过脚手架天花板**：GAIA 文本子集 37.4%→41.7%、WebShop 49.0%→54%，均值 +4.7（本笔记复算：(4.3+5.0)/2=4.65）。两条曲线在 R4 联合训练生效前重合、之后分离，差距保持到末轮（GAIA 36.4→39.8，WebShop 46.0→50.0）——抬的是末轮成绩，不只是峰值。
 - **三类病理都真实出现，但只有两类被现有信号及时抓住**：reward hacking 在 GAIA／Sonnet 的 R10–R12 被 trace 分析发现并在两轮内加 guard 缓解；catastrophic forgetting 在 τ³ Telecom／Sonnet 的 R7 造成 −14.0（94.7→80.7），逃过 seesaw，因为 pass@2 只登记逐任务二元翻转、不登记 sub-threshold 耦合；under-exploration 由 ship-prediction accuracy 从 R3 的 80% 掉到 R7 的 0% 诊断出来。作者由此提炼：**反馈信号的丰富度界定了能安全执行的演化的精细度**。

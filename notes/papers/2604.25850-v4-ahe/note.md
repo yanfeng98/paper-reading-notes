@@ -62,7 +62,7 @@
 
 1. **编辑空间看不见 → 组件即文件**。7 类组件挂在固定路径下，组件之间松耦合（加 middleware 不必改 prompt，加 skill 不必动 tool），所以每种失败模式可以映射到单一组件类；一次逻辑编辑就是 workspace git 历史里的一个 commit，天然有文件级 diff 与回滚粒度。这是 **component observability**。
 2. **轨迹看不见 → 证据即文件系统**。每个任务用当前 harness 跑 $k$ 条 trace；每条消息是一个文件，同一 query 的轨迹放在同一环境里，Agent Debugger 用普通 shell/脚本工具按需下钻，产出 per-task 报告（含该任务的 pass/fail），再聚合成 benchmark 级 overview。原始轨迹（raw 与轻量清洗两版）也保留，供回查报告中的断言。文件形式支持 progressive disclosure，不必一次把全部 token 塞进上下文。
-3. **决策看不见 → 编辑即契约**。每个编辑写一条 change manifest：失败证据、推断的根因、目标修复、`predicted_fixes`（预期下一轮修好的任务）、`risk_tasks`（可能被弄坏的任务）、`constraint_level`（middleware / tool_impl / tool_desc / skill / prompt）与选择该层的理由。下一轮把预测集合与该轮任务级 delta 求交，得到 per-edit verdict。
+3. **决策看不见 → 编辑即契约**。每个编辑写一条 change manifest：失败证据、推断的根因、目标修复、`predicted_fixes`（预期下一轮修好的任务）、`risk_tasks`（可能被弄坏的任务）、`constraint_level`（`middleware` / `tool_impl` / `tool_desc` / `skill` / `prompt`）与选择该层的理由。下一轮把预测集合与该轮任务级 delta 求交，得到 per-edit verdict。
 
 ![Figure 2](assets/figure2-three-pillars.png)
 
@@ -198,7 +198,7 @@ return H_best
 - **Attribute**：输入是上一轮 manifest $C_{t-1}$、上一轮轨迹 $T_{t-1}$ 与本轮轨迹 $T_t$；输出是 per-edit verdict。判定依据是「编辑预测会翻转的任务集合」$P_e\cup Q_e$ 与「两轮之间实际翻转的任务集合」的交集：`predicted_fixes` 命中的是 fail→pass，`risk_tasks` 命中的是 pass→fail。输入只有两轮已记录的轨迹，**不额外重跑实验**；原文没有给出 keep/rollback 的数值阈值或判定公式，只在附录 B.2 的 prompt 里给出 KEEP / IMPROVE / ROLLBACK + PIVOT 三种后续动作建议。
 - **Rollback**：只回滚 $V_t$ 判定为「未实现」的编辑，粒度是文件；已兑现的编辑保留，因此 harness 是逐轮累积的，不是每轮重写。
 - **Agent Debugger**：把轨迹组织成可导航的文件环境（同一 query 的轨迹放同一环境，每条消息一个文件），被要求分析失败根因或成功模式，产出 per-task 报告（含 pass/fail），再聚合成 benchmark 级 overview $R_t$。并发 16、单任务 600 s（附录 A、Table 4）。
-- **Evolve Agent**：读 $R_t$ 与 $V_t$，决定增删改哪些组件、写进 workspace，并为每个编辑写 manifest；`constraint_level` 记录它把修复放在哪一层（附录 B.2 的取值域：middleware / tool_impl / tool_desc / skill / prompt），也就记录了「这个失败模式被认为属于哪一类组件」。sub-agent 与 long-term memory 不在这组取值里，原文未说明这两类编辑如何记 level。
+- **Evolve Agent**：读 $R_t$ 与 $V_t$，决定增删改哪些组件、写进 workspace，并为每个编辑写 manifest；`constraint_level` 记录它把修复放在哪一层（附录 B.2 的取值域：`middleware` / `tool_impl` / `tool_desc` / `skill` / `prompt`），也就记录了「这个失败模式被认为属于哪一类组件」。sub-agent 与 long-term memory 不在这组取值里，原文未说明这两类编辑如何记 level。
 
 ### 指标与受控条件
 

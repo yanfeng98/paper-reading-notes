@@ -165,3 +165,22 @@
 - `check_render.mjs`：`renderError=""`、math 11/11、images 5、brokenImages 0、tables 6、literalStars 0。
 - 修复后 `note.md` md5：`4d4ff7823283a28df8b12e4d49398689`（复核前快照为 `46243154710aaa2ca42b2803200d63e2`）。
 - 未做：v1/v2 diff、Figure 5/6 像素测量、符号级语义污染审计、代码运行。
+
+## 公式渲染修复（2026-12-11）
+
+> 2026-12-11 维护性改动，不改变笔记的任何事实性内容。
+
+站点用 MathJax 渲染 `$…$` 与 ```math 围栏，但行内代码（反引号）不会进入 MathJax。此前部分笔记把数学记号写成行内代码、或用了站点构建缺扩展的 TeX 命令，网页上会显示成等宽代码或红字。本轮统一改为行内公式；伪代码行引用、API/配置名、路径与命令仍保留行内代码。
+
+- 符号表整表（24 行）由行内代码改为行内公式。
+- 与文内公式块对齐：`\epsilon`→`\varepsilon`（Eq (1)/(3) 用 `\varepsilon`）、`\pi_{\mathrm{rf}}`→`\pi_{rf}`（Eq (5) 写法）、`\mathrm{index}(j)`→`index(j)`（process supervision 块写法）。
+- Table 10 的数据源列改为 `$…$`；AdamW 的 `β₁/β₂` 改为 `$\beta_1$`/`$\beta_2$`。
+
+**验证**：改动后用站点自己的 `site/vendor/mathjax/tex-svg.js` 对全仓库 48 篇（7,429 条 display/行内公式）逐条排版，0 失败、0 红字；受影响页面跑 `check_render.mjs`，`mathErrors=0`、公式计数与 `data-expected-*` 一致。
+
+## 符号写法对齐（2026-12-12）
+
+> 与上一节同一批改动的收尾：表与公式对不上，属符号记法不一致，不改变任何事实。
+
+- 数据源符号由 `$D$` 改为 `$\mathcal{D}$`（表、正文、Table 10 说明处），与 Eq (5) 的 `\mathbb{E}_{(q,o)\sim\mathcal{D}}` 一致。
+- 算法符号由 `$A$`/`$GC_A$` 改为 `$\mathcal{A}$`/`$GC_{\mathcal{A}}$`，与 Eq (5) 的 `\mathcal{J}_{\mathcal{A}}`、`GC_{\mathcal{A}}(q,o,t,\pi_{rf})` 一致。

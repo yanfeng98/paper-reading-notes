@@ -9,6 +9,10 @@
  * 同时报告正文 `<img>` 数量（images）与加载失败数（brokenImages）；images 需与
  * 源文档里的 `![...]` 数量对照，brokenImages 必须为 0。
  *
+ * 公式错误按两类统计：`mjx-container[data-mjx-error]`，以及 MathJax 的「Undefined
+ * control sequence」——后者不写 data-mjx-error，只把片段排成红色 `fill="red"`
+ * （实测 `\bm`、`\argmax` 都是这种），两类都计入 mathErrors。
+ *
  * 用法：
  *   python3 site/build.py --out _site
  *   node skills/summarize-paper-methods/scripts/check_render.mjs \
@@ -165,6 +169,13 @@ try {
       return count;
     };
     const displayMath = content.querySelectorAll('.math-display mjx-container').length;
+    // MathJax 的「Undefined control sequence」不会写 data-mjx-error，只把该片段排成
+    // 红色 fill="red"（实测 `\bm`、`\notacommand` 都是这种），两类都算错；同一节点
+    // 只计一次。
+    const mathErrorCount = Array.from(content.querySelectorAll('mjx-container'))
+      .filter((node) => !node.closest('.source-card') && (
+        node.hasAttribute('data-mjx-error') || node.innerHTML.indexOf('fill="red"') >= 0
+      )).length;
     const allMath = Array.from(content.querySelectorAll('mjx-container'))
       .filter((node) => !node.closest('.source-card')).length;
     return {
@@ -176,7 +187,7 @@ try {
       mathExpected: Number(document.body.dataset.expectedMath || 0),
       mathInline: allMath - displayMath,
       mathInlineExpected: Number(document.body.dataset.expectedInlineMath || 0),
-      mathErrors: content.querySelectorAll('mjx-container[data-mjx-error]').length,
+      mathErrors: mathErrorCount,
       mermaid: content.querySelectorAll('.mermaid svg').length,
       mermaidExpected: Number(document.body.dataset.expectedMermaid || 0),
       images: imgs.length,

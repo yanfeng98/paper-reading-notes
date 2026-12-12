@@ -201,3 +201,23 @@
 - **改动点复审**：独立子 agent 只查补丁，指出 `i/j` 复用说明遗漏 Eq (9)/(11)/(12)/(13)；已改为 Eq (9)–(15) 逐式映射，其余修复点全部通过。
 - **最终检查**：`doc_lint.py` 通过；`github_render_check.py` 公式 6/6；`site/build.py` 通过；`check_render.mjs` 为 `renderError=""`、math 6/6、mathErrors 0、images 2、brokenImages 0、toc 8、tables 5、literalStars 0；43 张首页卡片日期均非空。
 - **最终 `note.md`**：299 行，sha256 `6a0f409e51f1048d2c8a73fc2867294c3df266580f1ce5db33109b8587340fc4`，md5 `220560c62737ebfd18497f187f8fe785`。
+
+## 公式渲染修复（2026-12-11）
+
+> 2026-12-11 维护性改动，不改变笔记的任何事实性内容。
+
+站点用 MathJax 渲染 `$…$` 与 ```math 围栏，但行内代码（反引号）不会进入 MathJax。此前部分笔记把数学记号写成行内代码、或用了站点构建缺扩展的 TeX 命令，网页上会显示成等宽代码或红字。本轮统一改为行内公式；伪代码行引用、API/配置名、路径与命令仍保留行内代码。
+
+- 符号表整表（30 行）由行内代码改为行内公式：`π_θ`→$\pi_\theta$、`N_RFT`→$N_{\mathrm{RFT}}$、`k_meta`→$k_{\mathrm{meta}}$、`\mathcal J_GRPO`→$\mathcal{J}_{\mathrm{GRPO}}$ 等。
+- `\bm{C}` / `\bm C_j` 改为 `\mathbf{C}` / `\mathbf C_j`：站点 MathJax 是自定义构建，缺 `boldsymbol` 扩展——`\bm` 会被排成红字错误且不写 `data-mjx-error`，`\boldsymbol` 则抛错并让**整页**公式全部不渲染。
+- 符号写法按原文 HTML（arXiv:2504.02495v3）的 `alttext` 复核：`\mathbb{I}(\cdot)`、`N_{\mathrm{RFT}}`、`k_{\mathrm{meta}}=\frac{1}{2}k`、`\mathcal{J}_{\mathrm{GRPO}}`、`\hat{A}_{i,t}=\frac{\hat r_i-{\rm mean}(\hat{\mathbf r})}{{\rm std}(\hat{\mathbf r})}` 均一致。
+- 正文零散记号（`argmax`、`G=4`、`β`、`k_meta` 等）改为行内公式。
+
+**验证**：改动后用站点自己的 `site/vendor/mathjax/tex-svg.js` 对全仓库 48 篇（7,429 条 display/行内公式）逐条排版，0 失败、0 红字；受影响页面跑 `check_render.mjs`，`mathErrors=0`、公式计数与 `data-expected-*` 一致。
+
+## 符号写法对齐（2026-12-12）
+
+> 与上一节同一批改动的收尾：表与公式对不上，属符号记法不一致，不改变任何事实。
+
+- 符号表的批评符号由 `$C$`/`$C_j$` 改为 `$\mathbf{C}$`/`$\mathbf{C}_j$`，与 Eq (9)/(14) 的粗体一致；原文 arXiv:2504.02495v3 的 alttext 是 `\mathcal{R}=\bm{C}`、`\mathcal{R}_{j}=\bm{C}_{j}`。
+- 逐式核对 Eq (9)(10)(11)(14)、advantage 与 GRPO 目标块，与原文 alttext 一致；Eq (10)(11) 的 `\argmax_l\{r_l\}_{l=1}^{n}`、分支顺序、`otherwise` 均未改动。

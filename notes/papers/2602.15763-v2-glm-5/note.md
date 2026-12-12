@@ -210,7 +210,7 @@ DSA 保留全注意力框架，只在 softmax 之前把 KV 集合换成一个 to
 
 **SFT**（§3.1 pp.10–11）：通用对话、推理、代码与 agent 三类数据；上下文 202,752 token；新增三种 thinking 行为——Interleaved（每次回复与每次工具调用前都思考）、Preserved（coding agent 跨轮保留全部 thinking block）、Turn-level（可按轮开关）。Agent 轨迹里错误片段保留但在 loss 中 mask，让模型学纠错而不强化错误动作。
 
-**Reasoning RL**（§3.2 pp.11–12）：GRPO + IcePop，显式区分训练策略与推理策略，并去掉 KL 正则。四个域混合（数学、科学、代码、TIR），二元结果奖励；**全 on-policy**，group size 32、batch 32；β=2、ε_low=0.2、ε_high=0.28 三个数都在 p12 原文给出。
+**Reasoning RL**（§3.2 pp.11–12）：GRPO + IcePop，显式区分训练策略与推理策略，并去掉 KL 正则。四个域混合（数学、科学、代码、TIR），二元结果奖励；**全 on-policy**，group size 32、batch 32；$\beta=2$、$\epsilon_{\text{low}}=0.2$、$\epsilon_{\text{high}}=0.28$ 三个数都在 p12 原文给出。
 
 **原文 Eq (1)（p11）**
 

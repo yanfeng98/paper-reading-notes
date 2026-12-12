@@ -31,7 +31,7 @@
 | 编号 / 论文 | 被进化的东西 | 一次迭代是什么 | 谁动手 | 产物与载体 | 反馈信号 | 接受规则 / 何时停 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 00220 Harness² | 执行 harness（8 个文件级组件）+ 改进 harness 里的经验库 | k 次参考执行 → INV/DOM 候选各 k 个 → 每个候选探测一次 → k 个合成器各合出一份后继并执行 → 匿名终选（k>1 才有） | executor 冻结；editor 与 selector 明示为 Claude Opus 4.8（合成/反思同款，原文未单独点名） | harness 文件树；库条目 = harness 树 + `EXPERIENCE.md` + 索引 | 参考执行 vs 候选执行的行为对比（改进期不接 verifier、不读分数） | 无分数门槛：合成器按证据合并/取舍/保留原状；任务内预算 k 预先固定；任务间不设停止条件 |
-| 00218 HarnessPro | 完整 harness（instructions / tools / skills / context/memory / hooks / verification policies） | G=3 rollouts → analyzer 诊断 → planner 三份计划（I1/I2/I3）→ editor 每个父候选 3 个（最多 9 个）→ D_val 固定生成测试评估 → Pareto 过滤 + 归一化加权距离选三档 | analyzer / planner / editor（LLM agents）；test synthesizer 只提供评估器；选择是算法 | harness 源码 + Git commit；固定测试 S(x)；lite/medium/heavy 三档 | 固定 LLM 生成测试的 pass rate + token 成本（label-free） | PR_val ≥ PR_val(h0)、Pareto 非支配、每档 J_m 最小；每轮最多 3 个；T=3/4 epochs；最终 held-out test |
+| 00218 HarnessPro | 完整 harness（instructions / tools / skills / context/memory / hooks / verification policies） | $G=3$ rollouts → analyzer 诊断 → planner 三份计划（I1/I2/I3）→ editor 每个父候选 3 个（最多 9 个）→ $D_{\mathrm{val}}$ 固定生成测试评估 → Pareto 过滤 + 归一化加权距离选三档 | analyzer / planner / editor（LLM agents）；test synthesizer 只提供评估器；选择是算法 | harness 源码 + Git commit；固定测试 $S(x)$；lite/medium/heavy 三档 | 固定 LLM 生成测试的 pass rate + token 成本（label-free） | $\mathrm{PR}_{\mathrm{val}}$ ≥ $\mathrm{PR}_{\mathrm{val}}(h_0)$、Pareto 非支配、每档 $J_m$ 最小；每轮最多 3 个；$T=3/4$ epochs；最终 held-out test |
 | 00214 Dream-RSI | 探索策略（一份可执行的 Python 代码） | 在线跑出一棵新发现树 → 离线在历史树上回放多个候选策略版本 | policy-development agent（LLM 改写策略代码） | 新的策略代码；记录树**只增不改** | 回放分（基于树里已记录的真实评测分） | 每轮取回放分最高者；外层轮数：Lasso 5、kernel 与 harness 9、数学 10 |
 | 00212 RRSI | harness 源码（9 类组件都可增删改） | 提议 2 个候选 → 泄漏筛查 → 全量 evolve set 评测 → 过三道非补偿准入条件 → 择优替换 | proposer LLM 起草候选，算法选择（policy 全程冻结） | harness 源码 diff；编辑台账 | 有限 evolve set 上的分数与 token 成本 | 泄漏筛查 + 三道准入条件全过才可替换；无合格者原地不动；20 / 20 / 40 轮 |
 | 00205 Prime Agent | harness 的持久状态（L3 四类条目） | 轨迹证据 → refinement → 轮次边界应用、版本化 → 组装进下次调用的补充 prompt | agent 自己（直接请求，或运行 `/refine` 开后台模型调用） | 版本化条目：prompt notes / memories / skills / subagent specs；**模型权重不动** | 执行轨迹证据本身（没有 verifier 模型、也没有 reward） | 无量化门槛；条目可增删改、可回滚；不改写不可变的基础 prompt |
@@ -88,16 +88,16 @@ flowchart LR
 1. **参考执行**：当前任务先用 H 跑 k 次（主表 k=1 时是 1 次），得到"这套 harness 现在怎么行为"的基线（§2.2.1，p4）。
 2. **提议**：编辑者按 INV / DOM 两个 scope 各提 k 个候选（k=1 时各 1 个），每个候选都是**直接改好的可执行文件树**，不是文字建议。提议会参考库里的组件，但工作区事实必须回到当前任务证据去核实（p21、Prompt 1）。
 3. **探测**：每个候选在同一任务、同一模型与环境配置下各跑一次，与参考执行做**行为对比**——是缓解了目标缺陷、没变化，还是引入回退。作者强调这不是在验证正确性。
-4. **合成**：k 个合成会话各自读全池（参考执行、2k 个候选及其 diff），独立合成一份后继 harness 并执行；也可以 KEEP_BASE。**并行递归下 k 控制宽度**（只做一次种群更新），而顺序递归里 k 就是深度：H⁽⁰⁾=H₀，每次把一个对比步的产物当作下一步的输入，链式做 k 步（§2.2.2，p6）。
+4. **合成**：k 个合成会话各自读全池（参考执行、2k 个候选及其 diff），独立合成一份后继 harness 并执行；也可以 KEEP_BASE。**并行递归下 k 控制宽度**（只做一次种群更新），而顺序递归里 k 就是深度：$H^{(0)}=H_0$，每次把一个对比步的产物当作下一步的输入，链式做 k 步（§2.2.2，p6）。
 5. **终选**：k>1 时由选择器在匿名交付物里挑一份，不改写。
-6. **反思与更新**：任务结束后回看完整记录 D_t，把采纳的 harness 与经验写进库；下一个任务**仍从 H_0 出发**，只是提议阶段能读库。
+6. **反思与更新**：任务结束后回看完整记录 $D_t$，把采纳的 harness 与经验写进库；下一个任务**仍从 $H_0$ 出发**，只是提议阶段能读库。
 
 ### 轮与轮之间更新了什么
 
 | 更新什么 | 载体 | 谁写 | 何时写 | 可否回滚 |
 | --- | --- | --- | --- | --- |
 | 被采纳的 harness + 经验 | 库条目（harness 树 + `EXPERIENCE.md` + 索引），按 benchmark 域分开 | Experience Reflector | 每个任务结束后 | **没有删除/修订机制**：证据不足时只是不新增条目（"NO_ENTRY"），§G 把合并/修订列为未来工作 |
-| 执行 harness | 每任务内部：H_0 → 候选 → 后继 | Composer | 任务内 | 任务结束即弃用；不跨任务继承 |
+| 执行 harness | 每任务内部：$H_0$ → 候选 → 后继 | Composer | 任务内 | 任务结束即弃用；不跨任务继承 |
 | **不更新**：模型权重、阶段提示词、决策规则 | — | — | — | p7 原文："Model weights, stage instructions, and the decision rule remain fixed, while the library evolves." |
 
 这也是它和 RRSI / HarnessPro 最容易被混淆的地方：**第二级"学习"不是学会更好地改，而是记住"哪些改法和经验可复用"**。
@@ -168,13 +168,13 @@ flowchart LR
 
 | 部件 | 具体是什么 | 作用 | 输入 → 输出 |
 | --- | --- | --- | --- |
-| DPP coreset | 用 DPP 核从训练任务里选 10 个任务；难度分数 + 失败模式指纹，ε=0.1、θ=0.7；演化前选一次、全程固定（§4.1、§A.1，p.4/p.13） | 控制每轮 rollout/诊断的规模，兼顾难度与多样性 | 训练任务 → 10-task D_train |
-| 候选集 A_t | 第 t 轮的 harness 集合；A_0={h_0}；每轮最多保留 3 个（§4.1、§4.3，p.4/p.6） | 演化搜索的种群；至多三个代表进入下一轮 | 上一轮选择 → 当前候选 |
-| trajectory analyzer | LLM agent；联合看每个候选在每个训练任务上的 G=3 条 rollout，输出 problem / impact / source / evidence（轨迹文件路径 + 事件区间）；跨任务聚合 z(h)；超过 64K token 时摘要（§4.2，p.4–5） | 把长轨迹压成可执行的诊断 | 轨迹 + 指标 → 诊断 z(h) |
-| evolution planner | LLM agent；按 I1（省成本）/ I2（平衡）/ I3（保性能）三种 instruction 各出一份计划；看诊断、指标、候选间 diff；默认不看完整轨迹；D_val/D_test 对它隐藏（§4.2、§B，p.5/p.15–16） | 把诊断变成三份可执行的修改计划 | 诊断 + 指标 + diff → 计划 p_j(h) |
+| DPP coreset | 用 DPP 核从训练任务里选 10 个任务；难度分数 + 失败模式指纹，$\epsilon=0.1$、$\theta=0.7$；演化前选一次、全程固定（§4.1、§A.1，p.4/p.13） | 控制每轮 rollout/诊断的规模，兼顾难度与多样性 | 训练任务 → 10-task $D_{\mathrm{train}}$ |
+| 候选集 $A_t$ | 第 t 轮的 harness 集合；$A_0=\{h_0\}$；每轮最多保留 3 个（§4.1、§4.3，p.4/p.6） | 演化搜索的种群；至多三个代表进入下一轮 | 上一轮选择 → 当前候选 |
+| trajectory analyzer | LLM agent；联合看每个候选在每个训练任务上的 $G=3$ 条 rollout，输出 problem / impact / source / evidence（轨迹文件路径 + 事件区间）；跨任务聚合 $z(h)$；超过 64K token 时摘要（§4.2，p.4–5） | 把长轨迹压成可执行的诊断 | 轨迹 + 指标 → 诊断 $z(h)$ |
+| evolution planner | LLM agent；按 I1（省成本）/ I2（平衡）/ I3（保性能）三种 instruction 各出一份计划；看诊断、指标、候选间 diff；默认不看完整轨迹；$D_{\mathrm{val}}$/$D_{\mathrm{test}}$ 对它隐藏（§4.2、§B，p.5/p.15–16） | 把诊断变成三份可执行的修改计划 | 诊断 + 指标 + diff → 计划 $p_j(h)$ |
 | harness editor | LLM agent；在独立 workspace 实现计划，commit 到 Git；每个父候选产生 3 个新候选（§4.2，p.5） | 把计划落成可执行 harness | 计划 + 诊断 → 候选 harness |
-| test synthesizer | LLM agent；对每个 D_train ∪ D_val 任务生成 10 个可执行测试 S(x)；用冻结的 Empty 产物做执行诊断；MCP 工具在 fresh container 里运行；无官方测试/grader（§4.3、§C.3，p.6/p.22–23） | 提供 label-free 的固定评估器 | 任务描述 + 初始轨迹 → 固定测试 S(x) |
-| 评估/选择 | 在 D_val 上每个候选每任务评估一次；先按 PR_val(h0) 设 floor、再做 Pareto 过滤；每档用 J_m 选代表（§4.3，p.6） | 把候选压成 lite/medium/heavy 三个 | 候选 + S(x) → 三档代表 |
+| test synthesizer | LLM agent；对每个 $D_{\mathrm{train}}$ ∪ $D_{\mathrm{val}}$ 任务生成 10 个可执行测试 $S(x)$；用冻结的 Empty 产物做执行诊断；MCP 工具在 fresh container 里运行；无官方测试/grader（§4.3、§C.3，p.6/p.22–23） | 提供 label-free 的固定评估器 | 任务描述 + 初始轨迹 → 固定测试 $S(x)$ |
+| 评估/选择 | 在 $D_{\mathrm{val}}$ 上每个候选每任务评估一次；先按 $\mathrm{PR}_{\mathrm{val}}(h_0)$ 设 floor、再做 Pareto 过滤；每档用 $J_m$ 选代表（§4.3，p.6） | 把候选压成 lite/medium/heavy 三个 | 候选 + $S(x)$ → 三档代表 |
 | 运行时产物 | 三种 benchmark 的 runtime 产物合计含 model instructions / policy.json / hook.py；TB2/SWE 另有 profile rubric，SWE 另含 repair-verify / checklists；ProgramBench medium 用固定 high-effort profile、无 routing rubric（§D，p.24–41） | 部署时的路由、预算、压缩、验证 | 任务描述 → 执行配置 |
 | 冻结的 backbone | GPT-5.5 × Codex 0.147.0；GLM-5.2 × Claude Code 2.1.231；模型权重冻结（Figure 1，p.4；版本见 §5.1，p.7） | 执行任务的模型；演化只改 harness | 任务 + harness → 轨迹 |
 | 成本模型 | 按 uncached input / cached input / output token 的公开价格计（Table 4，p.14） | 把 token 用量换成每任务美元成本 | token 计数 → 成本 C(h) |
@@ -183,13 +183,13 @@ flowchart LR
 
 外层第 t 轮（§4、Algorithm 1，p.4–6）：
 
-1. 在 D_train 的每个任务上，对 A_t 的每个候选跑 G=3 条 rollout，记录 pass / cost / latency 与轨迹。
-2. analyzer 对每个候选聚合 3 条轨迹，输出诊断 z(h)。
-3. planner 对每个候选按 I1/I2/I3 各出一份计划；editor 在独立 workspace 实现，Git commit；C_t = 每个父候选 3 个新候选，C̃_t = A_t ∪ C_t。
-4. 在 D_val 上用固定的 S(x) 评估 C̃_t 的每个候选（每任务一次），得到 PR_val / C_val / L_val。
-5. 过滤：低于 PR_val(h0) 的、被 Pareto 支配的候选丢掉；对剩余候选按 Eq 8 归一化、按 Eq 9 为三档各选一个代表（可能重合，实际至多三个不同 harness）。
-6. A_{t+1} = 最多三个代表（过滤后可能少于 3 个不同 harness）；t←t+1；回到 1。
-7. T 轮后冻结，只在 D_test 上跑官方评测。
+1. 在 $D_{\mathrm{train}}$ 的每个任务上，对 $A_t$ 的每个候选跑 $G=3$ 条 rollout，记录 pass / cost / latency 与轨迹。
+2. analyzer 对每个候选聚合 3 条轨迹，输出诊断 $z(h)$。
+3. planner 对每个候选按 I1/I2/I3 各出一份计划；editor 在独立 workspace 实现，Git commit；$C_t$ = 每个父候选 3 个新候选，$\tilde C_t$ = $A_t$ ∪ $C_t$。
+4. 在 $D_{\mathrm{val}}$ 上用固定的 $S(x)$ 评估 $\tilde C_t$ 的每个候选（每任务一次），得到 $\mathrm{PR}_{\mathrm{val}}$ / $C_{\mathrm{val}}$ / $L_{\mathrm{val}}$。
+5. 过滤：低于 $\mathrm{PR}_{\mathrm{val}}(h_0)$ 的、被 Pareto 支配的候选丢掉；对剩余候选按 Eq 8 归一化、按 Eq 9 为三档各选一个代表（可能重合，实际至多三个不同 harness）。
+6. $A_{t+1}$ = 最多三个代表（过滤后可能少于 3 个不同 harness）；t←t+1；回到 1。
+7. T 轮后冻结，只在 $D_{\mathrm{test}}$ 上跑官方评测。
 
 ```mermaid
 flowchart TD
@@ -208,18 +208,18 @@ flowchart TD
 
 | 更新什么 | 载体 | 谁写 | 何时写 | 可否回滚 |
 | --- | --- | --- | --- | --- |
-| 候选集 A_t | 第 t 轮保留的至多三个 harness | 选择算法（Eq 9） | 每轮 D_val 评估后 | 论文没有把它写成正式的回滚机制；父候选仍在 C̃_t 里参与比较 |
+| 候选集 $A_t$ | 第 t 轮保留的至多三个 harness | 选择算法（Eq 9） | 每轮 $D_{\mathrm{val}}$ 评估后 | 论文没有把它写成正式的回滚机制；父候选仍在 $\tilde C_t$ 里参与比较 |
 | harness 源码 / 配置 | Git 工作区 + commit | editor | 每轮计划后 | Git 可追踪/回退（§4.2）；论文未把它写成正式的回滚机制 |
 | 诊断与指标 | analyzer 输出、每轮 metrics | analyzer / 评估 | 每轮 | 只作为下一轮输入，不是持久状态 |
-| 固定测试 S(x) | 每任务的 10 个测试 | test synthesizer | 演化前一次生成，之后固定 | 不更新（保证候选可比） |
+| 固定测试 $S(x)$ | 每任务的 10 个测试 | test synthesizer | 演化前一次生成，之后固定 | 不更新（保证候选可比） |
 | 模型权重 / 采样 | GPT-5.5 / GLM-5.2 | — | 全程不动 | — |
-| D_val / D_test | 任务划分 | — | 全程不动；planner 不可见 | — |
+| $D_{\mathrm{val}}$ / $D_{\mathrm{test}}$ | 任务划分 | — | 全程不动；planner 不可见 | — |
 
 ### 什么时候停、什么算「更好」
 
 - **停止**：epoch 上限 T=3（Terminal-Bench 2 / SWE-Bench Pro）或 4（ProgramBench）；论文没有早停规则；每轮最多保留 3 个，过滤后不足 3 个就少于 3 个（§5.1、Figure 3 脚注 2，p.7/p.6）。
-- **准入**：PR_val(h) ≥ PR_val(h0)（性能地板）；且不被 C̃_t 里其他候选 Pareto 支配（Eq 7，p.6）。
-- **三档选择**：对剩余候选算 d_perf / d_cost（Eq 8），每档用权重 (α_m, β_m) 算 J_m（Eq 9），选最小；lite=(1,2)、medium=(1,1)、heavy=(2,1)（§A.2，p.13）。
+- **准入**：$\mathrm{PR}_{\mathrm{val}}(h)$ ≥ $\mathrm{PR}_{\mathrm{val}}(h_0)$（性能地板）；且不被 $\tilde C_t$ 里其他候选 Pareto 支配（Eq 7，p.6）。
+- **三档选择**：对剩余候选算 $d_{\mathrm{perf}}$ / $d_{\mathrm{cost}}$（Eq 8），每档用权重 $(\alpha_m,\beta_m)$ 算 $J_m$（Eq 9），选最小；lite=(1,2)、medium=(1,1)、heavy=(2,1)（§A.2，p.13）。
 
   ```math
   d_{\mathrm{perf}}(h)=\frac{P_{\max}-\mathrm{PR}_{\mathrm{val}}(h)}{P_{\max}-P_{\min}},\qquad
@@ -228,25 +228,25 @@ flowchart TD
   ```
 
   读法：先把 pass rate 与成本各自按当前候选池的最大/最小值归一化到 0–1，再按模式权重算加权平方距离；lite 更重成本，heavy 更重性能。
-- **最终评测**：T 轮后冻结，只在 D_test 上跑官方测试；演化期的选择只用 D_val，不看 D_test（§4.3，p.6）。
+- **最终评测**：T 轮后冻结，只在 $D_{\mathrm{test}}$ 上跑官方测试；演化期的选择只用 $D_{\mathrm{val}}$，不看 $D_{\mathrm{test}}$（§4.3，p.6）。
 
 ### 监督信号从哪来
 
-- 固定 LLM 生成测试 S(x)：每个 D_train ∪ D_val 任务 10 个可执行 case；从任务描述与初始 harness 的轨迹生成；之后全程固定；无 ground truth、官方测试或 grader（§4.3、§C.3，p.6/p.22–23）。
+- 固定 LLM 生成测试 $S(x)$：每个 $D_{\mathrm{train}}$ ∪ $D_{\mathrm{val}}$ 任务 10 个可执行 case；从任务描述与初始 harness 的轨迹生成；之后全程固定；无 ground truth、官方测试或 grader（§4.3、§C.3，p.6/p.22–23）。
 - 测试质量：Figure 2（p.6）在 TB2+SWE 训练任务上汇总，官方 Fail 12 个中，LLM judge 判 Fail 5 个（判 Pass 7 个；failure recall 41.7%），生成测试判 Fail 10 个（判 Pass 2 个；83.3%）；官方 Pass 8 个中生成测试误判 1 个（12.5% 假阳性）。正文只强调 recall，未给 precision；若以 Fail 为正类，由混淆矩阵复算 failure precision=10/(10+1)≈90.9%。
 - 成本：按 token 价格（Table 4，p.14）计；延迟是辅助指标，不计 grading 时间（§3、§5.1）。
-- 划分：D_train=DPP 10 任务，D_val=其余训练任务，D_test=held-out（59/100/100）；planner 对 D_val/D_test 不可见（§4.2、§5.1）。
+- 划分：$D_{\mathrm{train}}$=DPP 10 任务，$D_{\mathrm{val}}$=其余训练任务，$D_{\mathrm{test}}$=held-out（59/100/100）；planner 对 $D_{\mathrm{val}}$/$D_{\mathrm{test}}$ 不可见（§4.2、§5.1）。
 
 ### 关键数字
 
 | 事实 | 数字 | 出处 |
 | --- | --- | --- |
-| 实验设置 | 3 benchmark：Terminal-Bench 2（留出 59）、SWE-Bench Pro（100）、ProgramBench（100）；D_train=10-task DPP coreset；每个候选每训练任务 G=3 次 rollout；epoch 3 / 3 / 4；每轮最多保留 3 个；GPT-5.5 × Codex 0.147.0、GLM-5.2 × Claude Code 2.1.231；TB2/SWE 报 3 次运行、PB 报 2 次；ProgramBench 的 P 是每任务测试通过比例的宏平均（Table 2 题注，p.8） | §5.1，p.7；§A.1，p.13 |
-| Heavy vs RHO（GPT-5.5 × Codex，P / C / T） | TB2 80.8±1.0 / 0.72±0.05 / 310±31 vs 76.3 / 1.09 / 354（+4.5 pp，−33.9% 成本）；SWE 80.7±0.6 / 1.97±0.02 / 333±10 vs 80.0 / 2.68 / 437（+0.7 pp，−26.5%）；PB 69.6±1.03 / 2.95±0.13 / 888±32 vs 68.8 / 3.59 / 928（+0.8 pp，−17.8%） | Table 2，p.8；Δ 为复算 |
-| Heavy vs RHO（GLM-5.2 × Claude Code） | TB2 81.4±1.7 / 0.62±0.02 / 1080±15 vs 78.0 / 1.00 / 1318（+3.4 pp，−38.0%）；SWE 77.3±0.6 / 1.01±0.03 / 412±11 vs 75.0 / 2.17 / 520（+2.3 pp，−53.5%）；PB 64.4±0.8 / 14.95±0.08 / 5925±110 vs 63.3 / 17.00 / 6434（+1.1 pp，−12.1%） | Table 2，p.8；Δ 为复算 |
+| 实验设置 | 3 benchmark：Terminal-Bench 2（留出 59）、SWE-Bench Pro（100）、ProgramBench（100）；$D_{\mathrm{train}}$=10-task DPP coreset；每个候选每训练任务 $G=3$ 次 rollout；epoch 3 / 3 / 4；每轮最多保留 3 个；GPT-5.5 × Codex 0.147.0、GLM-5.2 × Claude Code 2.1.231；TB2/SWE 报 3 次运行、PB 报 2 次；ProgramBench 的 P 是每任务测试通过比例的宏平均（Table 2 题注，p.8） | §5.1，p.7；§A.1，p.13 |
+| Heavy vs RHO（GPT-5.5 × Codex，P / C / T） | TB2 80.8±1.0 / 0.72±0.05 / 310±31 vs 76.3 / 1.09 / 354（+4.5 pp，−33.9% 成本）；SWE 80.7±0.6 / 1.97±0.02 / 333±10 vs 80.0 / 2.68 / 437（+0.7 pp，−26.5%）；PB 69.6±1.03 / 2.95±0.13 / 888±32 vs 68.8 / 3.59 / 928（+0.8 pp，−17.8%） | Table 2，p.8；$\Delta$ 为复算 |
+| Heavy vs RHO（GLM-5.2 × Claude Code） | TB2 81.4±1.7 / 0.62±0.02 / 1080±15 vs 78.0 / 1.00 / 1318（+3.4 pp，−38.0%）；SWE 77.3±0.6 / 1.01±0.03 / 412±11 vs 75.0 / 2.17 / 520（+2.3 pp，−53.5%）；PB 64.4±0.8 / 14.95±0.08 / 5925±110 vs 63.3 / 17.00 / 6434（+1.1 pp，−12.1%） | Table 2，p.8；$\Delta$ 为复算 |
 | 摘要的平均数 | GPT：+2.0 pp / −26.1%（三个 benchmark 逐项变化的算术平均：4.5/0.7/0.8 与 33.9/26.5/17.8）；GLM：+2.3 pp / −34.5%（复算：3.4/2.3/1.1 与 38.0/53.5/12.1）；按等权总成本复算 23.4%、按任务数 59/100/100 加权 22.7% | 摘要 p.1；Table 2 p.8；复算 |
 | medium / lite | GPT medium：TB2 76.3 / 0.56、SWE 79.0 / 1.26、PB 67.9 / 2.90；GPT lite：72.9 / 0.43、72.3 / 0.80、64.3 / 2.18；GLM medium：76.3 / 0.50、75.0 / 0.87、63.0 / 13.74；GLM lite：75.1 / 0.43、70.7 / 0.70、60.1 / 11.10 | Table 2，p.8 |
-| 与 RHO+Iteration 比 | GPT TB2：medium 76.3 / 0.56 与 heavy 80.8 / 0.72 / 310 对 RHO+Iteration 76.3 / 0.82 / 328（medium −31.7% 成本；heavy +4.5 pp、−12.2%）；SWE heavy 80.7 / 1.97 / 333 对 80.0 / 1.90 / 375（+0.7 pp，成本 +3.7%）；PB heavy 69.6 / 2.95 / 888 对 68.3 / 3.13 / 789（+1.3 pp，−5.8%） | Table 2，p.8；§5.2，p.7–8；Δ 为复算 |
+| 与 RHO+Iteration 比 | GPT TB2：medium 76.3 / 0.56 与 heavy 80.8 / 0.72 / 310 对 RHO+Iteration 76.3 / 0.82 / 328（medium −31.7% 成本；heavy +4.5 pp、−12.2%）；SWE heavy 80.7 / 1.97 / 333 对 80.0 / 1.90 / 375（+0.7 pp，成本 +3.7%）；PB heavy 69.6 / 2.95 / 888 对 68.3 / 3.13 / 789（+1.3 pp，−5.8%） | Table 2，p.8；§5.2，p.7–8；$\Delta$ 为复算 |
 | 延迟 | heavy 相对 RHO 六组均更低；GPT lite 在 PB 985 vs 928（更慢），GLM lite 3907 vs 6434（更快） | Table 2，p.8；§5.2，p.8 |
 | 消融 | 去 planner：多数实验 pass 降/成本升（SWE medium 79.0 / 1.26→73.0 / 1.42；例外 TB2 lite 72.9 持平、0.43→0.41）；去 test synthesizer：TB2/SWE 三档 pass 降 3.4–10.0 pp（SWE medium 79.0→69.0，heavy 80.7→72.0）；CoP heavy 0.89 / 2.44 vs RHO 1.43 / 3.35 | Table 3，p.9；§5.5，p.8–9 |
 | 演化动态 | TB2 heavy 74.6→80.8，成本 0.91→0.72；lite/medium 从 epoch 2→3 保持 pass、成本 0.61→0.43 / 0.68→0.56；SWE medium 70.0 / 1.57→77.0 / 1.66→79.0 / 1.26；PB 第 4 epoch 三档降成本、pass 大致持平 | §5.4，p.8；Figure 4，p.9 |
@@ -255,13 +255,13 @@ flowchart TD
 
 ### 陷阱与边界
 
-1. **演化成本没有计入每任务成本**：Table 2 的成本是任务执行成本；T 轮 rollout、analyzer/planner/editor 的 LLM 调用、每任务 10 个测试的合成、每轮全 D_val 评估都没有报告。部署 TCO 可能明显更高（§3、§5.1、Algorithm 1 第 17 行）。
+1. **演化成本没有计入每任务成本**：Table 2 的成本是任务执行成本；T 轮 rollout、analyzer/planner/editor 的 LLM 调用、每任务 10 个测试的合成、每轮全 $D_{\mathrm{val}}$ 评估都没有报告。部署 TCO 可能明显更高（§3、§5.1、Algorithm 1 第 17 行）。
 2. **摘要的 +2.0 pp / −26.1% 是逐项均值**：三个 benchmark 的 pass 差 4.5/0.7/0.8、相对成本降幅 33.9/26.5/17.8；按等权总成本复算 23.4%、按任务数加权 22.7%，不是池化值（Table 2，p.8）。
 3. **heavy 的「低成本」是相对 RHO，不是相对 Vanilla 的每一项**：GPT 下 SWE 1.97 vs 1.88（更贵）、PB 2.95 vs 2.65（更贵）、TB2 0.72 vs 0.89（更便宜）；GLM 下 TB2 0.62 vs 0.92、SWE 1.01 vs 1.17（更便宜）、PB 14.95 vs 11.34（更贵）。§5.2 的 "better task performance need not come at a higher execution cost" 是 RHO 对比语境。
 4. **Pareto 支配的读法**：§5.5 的「三个 RHO 变体都被 HarnessPro 支配」需要按变体挑不同模式：TB2 的 Medium（76.3 / 0.56）支配 dynamic routing / budget hooks（76.3 / 0.92），但 low reasoning（62.7 / 0.45）更便宜、需 Lite（72.9 / 0.43）支配；不存在单一模式支配全部三个变体（Table 3，p.9）。
 5. **生成测试的质量**：正文只强调 recall（41.7%→83.3%）；Figure 2 有 1/8 假阳性，但正文未给 precision；固定测试可能被候选适配，held-out test 只能缓解（Figure 2，p.6；§4.3）。
 6. **3/2 次运行的语义不清**：§5.1 说 TB2/SWE 的 mean±std 来自 3 次、PB 来自 2 次；Figure 4 题注说最终点是 "means across repeated test runs"。是独立重新演化还是同一批冻结 harness 重复测试，原文未说明；std 的解释因此不同（§5.1，p.7；Figure 4，p.9）。
-7. **选择规则的边界**：归一化用的是当前候选池的极值，换候选池会改变同一 harness 的 J_m；若 P_max=P_min 或 C_max=C_min，分母为 0；k=10、G=3、epoch 数、每轮最多保留 3 个、权重 (1,2)/(1,1)/(2,1) 都没有消融（§4.3、§A.2）。
+7. **选择规则的边界**：归一化用的是当前候选池的极值，换候选池会改变同一 harness 的 $J_m$；若 $P_{\max}$=$P_{\min}$ 或 $C_{\max}$=$C_{\min}$，分母为 0；k=10、$G=3$、epoch 数、每轮最多保留 3 个、权重 (1,2)/(1,1)/(2,1) 都没有消融（§4.3、§A.2）。
 8. **覆盖与复现**：只有 2 个 backbone × 3 个 benchmark；AFlow/SkillMOO/AHE 只在 Table 1 做定位、没有同等实验；代码仓库只核到结构/README（MIT，阅读时 ★84），未端到端跑通；README 的 "Paper (coming soon)" 徽章与 arXiv v2 不符（§2、Table 1；§5.1）。
 
 ### 版本关系
@@ -293,10 +293,10 @@ flowchart TD
 | 发现树（discovery tree） | 根 = 初始工作区；每个非根节点有唯一父节点，附带**工作区文件系统快照、产物、评测诊断、分数**（v2 §3，p.4） | 记录"探索到过哪里、结果如何"；它同时也是回放模拟器的载体 | 一次尝试 → 一个节点（子节点） |
 | discovery agent（探索 agent） | 被策略驱动的执行者（Lasso/数学/GPU kernel 用 Gemini 3.1 Pro，其中 Lasso 另用 Gemini 3.7 Flash 跑一遍；harness 域用 Claude Opus 4.8 + Claude Code；v2 §4 与表 3） | 在指定节点的工作区里生成一个新候选并交给评测器 | 节点工作区 → 新子节点 |
 | 评测器（evaluator） | 每个任务固定的评分协议（kernel 任务查数值正确性；Lasso 以正确性为**门槛**、以运行时间为分数） | 给节点打分——**这些分是回放的全部素材** | 产物 → 分数 |
-| 探索策略 policy（π） | 一份 Python 代码：类 `OptimalPolicy`，含 `solve(question, budget)` 与 `plan_grid(context)` 两个方法（v2 附录 D.2，p.23 起） | 决定"从哪继续、并发多少、何时剪枝停止"；**这是被进化的对象** | 观测（已揭示节点/合法动作/基线分/最大并行） → 下一批要探索的节点 |
-| 历史池 H_t | 历次在线 rollout 产出的树集合，只增不改 | 离线阶段的世界集合 | 树集 → 回放环境 |
+| 探索策略 policy（$\pi$） | 一份 Python 代码：类 `OptimalPolicy`，含 `solve(question, budget)` 与 `plan_grid(context)` 两个方法（v2 附录 D.2，p.23 起） | 决定"从哪继续、并发多少、何时剪枝停止"；**这是被进化的对象** | 观测（已揭示节点/合法动作/基线分/最大并行） → 下一批要探索的节点 |
+| 历史池 $H_t$ | 历次在线 rollout 产出的树集合，只增不改 | 离线阶段的世界集合 | 树集 → 回放环境 |
 | policy-development agent | 读回放轨迹、分数与上几轮反馈、改写策略代码的 LLM（模型归属：harness 域明确为 Opus 4.8；其余域原文未注明） | 改写策略代码，生成新版本 | 回放反馈 → 新策略版本 |
-| β（预算偏好旋钮） | 策略内部的单一标量：高 β = 更宽、更有耐心、更弱剪枝（v2 附录 D.2） | 在 0 到 1 之间调"探索 vs 收敛" | — |
+| $\beta$（预算偏好旋钮） | 策略内部的单一标量：高 $\beta$ = 更宽、更有耐心、更弱剪枝（v2 附录 D.2） | 在 0 到 1 之间调"探索 vs 收敛" | — |
 
 ### 一次迭代怎么走
 
@@ -314,10 +314,10 @@ flowchart TD
 
 关键机制说明：
 
-- **在线阶段的决策与真实执行**：每轮决策选一个可行批次（最多 W 个节点，W 即并行 worker 数），每个被选节点恢复其工作区、生成一个候选、评测、挂成一个子节点；批次为空即提前结束（分叉后**根始终可选**，用于开新分支）。预算用尽或跑满 K1 轮也会结束（K1 无数值）。树的最终形态记为 T_t。
+- **在线阶段的决策与真实执行**：每轮决策选一个可行批次（最多 W 个节点，W 即并行 worker 数），每个被选节点恢复其工作区、生成一个候选、评测、挂成一个子节点；批次为空即提前结束（分叉后**根始终可选**，用于开新分支）。预算用尽或跑满 $K_1$ 轮也会结束（$K_1$ 无数值）。树的最终形态记为 $T_t$。
 - **回放的"模拟"是怎么回事**：回放里对节点 v 的"继续"不再真实执行，而是**揭示记录里 v 的唯一子节点**（若在本次回放中尚未揭示）；对根则揭示"**最早创建的、尚未揭示的那个分支**"——即每次探根只开启**一个**没看过的分支（v2 §3，p.5）。策略只能看到已揭示的子树和合法动作信息，**看不到未揭示节点的结果**（写在策略开发提示词里的硬约束）。
 - **回放是有边界的**：请求超出冻结树已有规模（分支数、每分支 refine 数）的网格属于「out of support」，**拿不到回放奖励**（v2 附录 D.2 的策略改进提示词，Listing 2 跨 pp.23–27，该句在 p.26）。
-- **离线规模**（表 3 的实验设置）：M = 4 个版本 × 每棵历史树 × 5 个 β 档（0 / 0.25 / 0.5 / 0.75 / 1）；每个版本在每个 (树, β) 组合下从根**重新开始**回放，不继承上一次的已揭示子树。（"零执行成本"指回放不调 agent、不调评测器；回放本身的算力不在成本口径内，见〈陷阱与边界〉。）
+- **离线规模**（表 3 的实验设置）：M = 4 个版本 × 每棵历史树 × 5 个 $\beta$ 档（0 / 0.25 / 0.5 / 0.75 / 1）；每个版本在每个 (树, $\beta$) 组合下从根**重新开始**回放，不继承上一次的已揭示子树。（"零执行成本"指回放不调 agent、不调评测器；回放本身的算力不在成本口径内，见〈陷阱与边界〉。）
 
 ### 轮与轮之间更新了什么
 
@@ -325,13 +325,13 @@ flowchart TD
 | --- | --- | --- | --- | --- |
 | 探索策略代码 | `OptimalPolicy` 所在的 Python 文件 | policy-development agent | 每个外层轮的离线阶段（每轮新增 3 个版本） | 可：历史版本留存，选择是取回放分最高者且**当前版本也在候选集里** |
 | 发现树 | 节点的工作区快照 + 产物 + 诊断 + 分数 | 在线阶段由 discovery agent 与评测器产生、编排层落盘 | 在线 rollout 每轮之后 | 不可：记录树「永不改变」，历史池只增 |
-| β 的默认值 | 写进策略代码的配置默认值 | policy-development agent（按最近 2–3 轮线上 cycle 的证据小步调整，步长约 0.1–0.2） | 提出新策略版本时一次性确定 | 可（随策略版本一起换） |
+| $\beta$ 的默认值 | 写进策略代码的配置默认值 | policy-development agent（按最近 2–3 轮线上 cycle 的证据小步调整，步长约 0.1–0.2） | 提出新策略版本时一次性确定 | 可（随策略版本一起换） |
 | 下一轮网格规模（分支数 × 每分支尝试数） | `plan_grid` 的返回值 | 策略代码（确定性方法，不得窥探本 episode 的结果） | 每个新在线网格创建之前 | 可（每轮重规划；受硬上限与记录规模约束） |
 | 不动的东西 | base agent 模型、评测器、执行接口 | — | 全程不变 | — |
 
 ### 什么时候停、什么算「更好」
 
-- **回放分的构成**（v2 式 (1)，p.5；与 v1 不同，见〈版本关系〉）：先在 5 个 β 档下各回放一遍，得到 5 个「花的调用数 vs 归一化质量」点；取其中的非支配前沿，算**前沿围出的面积**（奖励"以更少调用换更高质量"），再减去**并行惩罚**（平均"每次调用占用的串行轮数"——逼策略把独立探针成批发出去而不是逐个串行跑）：
+- **回放分的构成**（v2 式 (1)，p.5；与 v1 不同，见〈版本关系〉）：先在 5 个 $\beta$ 档下各回放一遍，得到 5 个「花的调用数 vs 归一化质量」点；取其中的非支配前沿，算**前沿围出的面积**（奖励"以更少调用换更高质量"），再减去**并行惩罚**（平均"每次调用占用的串行轮数"——逼策略把独立探针成批发出去而不是逐个串行跑）：
 
   ```math
   \begin{aligned}
@@ -341,16 +341,16 @@ flowchart TD
   \end{aligned}
   ```
 
-  读法：第一项是该次回放把"质量–成本前沿"撑开的面积（质量按该世界历史最好分归一、调用数按该世界全部已评测节点数归一；起点 $\bar{a}_{i,0}$ 约定为 0）；第二项是并行惩罚，λ 控制强度。跨树平均后，取回放分最高的版本作为下一轮策略。
+  读法：第一项是该次回放把"质量–成本前沿"撑开的面积（质量按该世界历史最好分归一、调用数按该世界全部已评测节点数归一；起点 $\bar{a}_{i,0}$ 约定为 0）；第二项是并行惩罚，$\lambda$ 控制强度。跨树平均后，取回放分最高的版本作为下一轮策略。
 
-- **唯一的理论保证**（v2 §3，p.6）：因为候选集里包含当前策略本身，所以下一轮策略在**固定历史 H_t 上的平均回放分**不会比当前差。**这只对回放这个代理指标成立**，对真实在线搜索质量没有任何保证。
-- **停止**：外层轮数是 5（Lasso）/ 9（kernel 与 harness 域）/ 10（数学域）（v2 表 3，p.17）；内层由策略自己"选空批"终止（在线最多 K1 个决策轮、回放最多 K2 个；回放在"整棵冻结树已揭示完"时也结束；K1/K2 全篇无数值）。
+- **唯一的理论保证**（v2 §3，p.6）：因为候选集里包含当前策略本身，所以下一轮策略在**固定历史 $H_t$ 上的平均回放分**不会比当前差。**这只对回放这个代理指标成立**，对真实在线搜索质量没有任何保证。
+- **停止**：外层轮数是 5（Lasso）/ 9（kernel 与 harness 域）/ 10（数学域）（v2 表 3，p.17）；内层由策略自己"选空批"终止（在线最多 $K_1$ 个决策轮、回放最多 K2 个；回放在"整棵冻结树已揭示完"时也结束；$K_1$/K2 全篇无数值）。
 
 ### 监督信号从哪来
 
 - 节点分数来自**真实执行**（固定评测协议），回放不产生新分数、只揭示旧分数；回放分是"对已记录结果的重放统计"。
 - 没有 reward model、没有外部标注：模板是"搜索——记录——回放筛选"。（注意：回放目标在代码里叫 `pareto.reward`，但那是重放统计的名字，不是奖励模型。）
-- policy-development agent 读：各版本的回放轨迹与分数、历史轮目录里的策略代码与扫描结果、每轮归档的"每个 (冻结树, β) 一条回放 episode"的执行轨迹、最近 2–3 轮线上 cycle 的清单文件。写：只写策略代码文件（附一段说明前缀信号、批规则、β 调度、网格规划与护栏的 docstring）。
+- policy-development agent 读：各版本的回放轨迹与分数、历史轮目录里的策略代码与扫描结果、每轮归档的"每个 (冻结树, $\beta$) 一条回放 episode"的执行轨迹、最近 2–3 轮线上 cycle 的清单文件。写：只写策略代码文件（附一段说明前缀信号、批规则、$\beta$ 调度、网格规划与护栏的 docstring）。
 - 有明确的**污染护栏**：执行轨迹只能作为轮间反馈，不得在 `solve()` 内读取，也不得把 trace 里的具体分支号、cell id、分数拷进策略逻辑。
 
 ### 关键数字
@@ -373,15 +373,15 @@ flowchart TD
 
 1. **回放只在"已经走过的格子"上有定义**：策略提出一个记录里没有的新方向，回放给不出奖励——所以改进循环**天然偏向加深已探索的分支**，对"本该开新根"的策略没有激励。论文的消融只测了"历史世界数量"，没测这一条。
 2. **保证只是代理指标上的**：回放分不降 ≠ 在线结果更好；论文没有回放分与在线表现的相关性分析；图 4(b) 里 Dream-RSI 自己的 Pro 曲线第 4 轮就出现过回退（固定策略曲线反而单调下降）。
-3. **成本口径不完整**：成本记的是 discovery-agent 调用数，**不含** policy-development agent 的 LLM 调用、每轮"版本数 × 历史树数 × β 档数"的回放算力、以及快照存储。随外层轮数增长，离线评估量线性增长。
-4. **关键超参未公开**：K1、K2、λ 在 v2 全篇与 4 份代码清单中均无数值；数学主表未注明用哪个任务变体（Autocorrelation 的 Φ 变体、Circle Packing 的 n）。
+3. **成本口径不完整**：成本记的是 discovery-agent 调用数，**不含** policy-development agent 的 LLM 调用、每轮"版本数 × 历史树数 × $\beta$ 档数"的回放算力、以及快照存储。随外层轮数增长，离线评估量线性增长。
+4. **关键超参未公开**：$K_1$、$K_2$、$\lambda$ 在 v2 全篇与 4 份代码清单中均无数值；数学主表未注明用哪个任务变体（Autocorrelation 的 $\Phi$ 变体、Circle Packing 的 n）。
 5. **统计强度弱**：ConvMax 的 1.44× 由单点尖峰贡献；Lasso 均值由 RCV1 主导；无多种子/方差；harness 域**没有固定策略对照**（论文估计再跑一条完整搜索要超过 10 万美元）。
 6. **自评风险**：harness 域里 Opus 4.8 同时充当 discovery agent、policy-development agent 与评测模型；且代码未发布（2026-10-15 经仓库 API 核对：仍只有 README/CITATION 等文件，无代码、无 license）。
 7. **前缀可见性靠"不许"而非"做不到"**：策略代码与 trace 同在运行环境里，越权读取由提示词禁令约束，回放评分的可信度依赖 agent 守规矩。
 
 ### 版本关系（v2 vs 项目页版 / arXiv v1）
 
-- **目标函数被重写**：项目页版与 v1 的式 (1) 是三分项——"最好分 − β1 × 工作量 + β2 × 并行奖励"，与附录里实现的 `pareto.reward = pareto.auc − λ × parallel_penalty` **不是同一个目标**；v2 把正文式 (1) 改写成与实现同构的「前沿面积 − 并行惩罚」，并补上 β 栅格与 M=4。引用方法时按 v2。
+- **目标函数被重写**：项目页版与 v1 的式 (1) 是三分项——"最好分 − $\beta_1$ × 工作量 + $\beta_{2}$ × 并行奖励"，与附录里实现的 `pareto.reward = pareto.auc − λ × parallel_penalty` **不是同一个目标**；v2 把正文式 (1) 改写成与实现同构的「前沿面积 − 并行惩罚」，并补上 $\beta$ 栅格与 M=4。引用方法时按 v2。
 - **口径收紧（v1 的夸口被删）**：数学域 "matches or surpasses … within 1k generations / 50× savings" → v2 "matches or exceeds … on **two of three tasks**"；kernel 域 "identical budget" → "**a comparable budget**"；"consistently achieves superior downstream performance" → "**By the final round** …"；并补上 RCV1 与跨模型骨干两条 caveat。
 - **内容扩充**：v2 从 8 任务 / 3 域扩为 **9 任务 / 4 域**，新增 harness optimization 一节与 PACEvolve 基线；两版共享的数字（Lasso 表、数学表、kernel 四个乘数、E0–E8 序列、附录两份提示词）逐项一致。
 
@@ -413,7 +413,7 @@ flowchart TD
 | selector | 算法（非 LLM） | 应用三道非补偿准入条件，决定谁替换 incumbent（泄漏筛查在评测前由 critic 执行） | 分数/成本 → 下一个 harness |
 | 编辑台账 | 每条**被测量过**的编辑一条记录：轮次、组件、假设、diff、分数变化、成本变化、是否当轮获胜 | 让后续提议条件于全历史；被否的机制作为**负证据**保留 | — |
 | 9 类组件词表 | `prompt / control_flow / config / output_plumbing / context_mgmt / client_tool / skill / memory / subagent` | 编辑必须打组件标签，用于剪枝与探索统计 | — |
-| 噪声带 δ | 开跑前反复评测**未改动**的 harness 估出的经验噪声带 | 三道准入条件里的"地板" | — |
+| 噪声带 $\delta$ | 开跑前反复评测**未改动**的 harness 估出的经验噪声带 | 三道准入条件里的"地板" | — |
 | DomainGuard | 每个领域自定的额外验收条件（论文未展开，全文最大黑箱） | 与地板、成本规则并列的第三项合取条件 | — |
 
 ### 一次迭代怎么走
@@ -465,7 +465,7 @@ flowchart LR
 | 编辑台账 | 历史记录（按编辑逐条记） | 系统记录 | 每轮评测后 | 只增不改 |
 | 历史最佳分 | 标量，只升不降 | selector | 每轮选择后 | 单调不减（"地板"只会随时间收紧） |
 | 每轮指令（预算/探索槽/剪枝目标） | 当轮参数 | 公式计算 | 每轮开始 | 当轮有效 |
-| 噪声带 δ | 标量 | 开跑前一次性标定 | run 之前 | 作者明确它**不许调**（调低等于用噪声买分） |
+| 噪声带 $\delta$ | 标量 | 开跑前一次性标定 | run 之前 | 作者明确它**不许调**（调低等于用噪声买分） |
 | 不动的东西 | policy、judge、工具环境、评测窗口 | — | 全程不变 | — |
 
 ### 什么时候停、什么算「更好」
@@ -482,8 +482,8 @@ flowchart LR
   - **结构化探索**：w = 3 轮内进展不超过噪声带即判定"停滞"，停滞时预留 1 个候选槽位（共 2 个）给**从未被测量编辑过**的组件。
 - **选择侧门槛的精确定义**：
   - 泄漏筛查在**评测前**执行，且 critic 读的是 **diff 而非候选的自我说明**——候选可以在说明里点名它想修哪个任务，但那些内容不能出现在 diff 里。
-  - 噪声带 δ 由重复评测未改动 harness 得到：coding 0.017（≈178 次 trial 里的 3 次通过）、agentic 0.004（≈14,100 条 rubric 判定里的 60 条）、eng 0.020（≈244 次 trial 里的 5 次）。
-  - 成本规则里的 β1 是把"评测单位的增益"翻译成"允许的成本增长"（coding 的 β0=0.10、β1=44.5，178 次 trial 下折合每次通过 25%）：coding 上"多 7 次通过"允许成本增长 10 + 7 × 25 = 185%（即成本最多涨到 2.85 倍；实测 130% 涨幅被接受），"多 1 次通过"只允许 35%（同样的成本被拒）。
+  - 噪声带 $\delta$ 由重复评测未改动 harness 得到：coding 0.017（≈178 次 trial 里的 3 次通过）、agentic 0.004（≈14,100 条 rubric 判定里的 60 条）、eng 0.020（≈244 次 trial 里的 5 次）。
+  - 成本规则里的 $\beta_1$ 是把"评测单位的增益"翻译成"允许的成本增长"（coding 的 $\beta_0$=0.10、$\beta_1$=44.5，178 次 trial 下折合每次通过 25%）：coding 上"多 7 次通过"允许成本增长 10 + 7 × 25 = 185%（即成本最多涨到 2.85 倍；实测 130% 涨幅被接受），"多 1 次通过"只允许 35%（同样的成本被拒）。
   - 带内规则只给 4 类**结构性组件**（client_tool / skill / memory / subagent）发"新颖性加分"；coding 域的分数权重取 0，即带内涨分本身不算信用。
   - 所有超参**开跑前固定、无 sweep、不看任何留出/OOD 集**。
 - **停止**：20（coding）/ 20（agentic）/ 40（eng）轮；无候选合格就原地不动。
@@ -498,7 +498,7 @@ flowchart LR
 | 事实 | 数字 | 出处 |
 | --- | --- | --- |
 | agentic workspace 逐方法对照 | 初始 harness 五列依次为（Harvey evolve / Harvey 同分布留出 / JobBench / GDPval / APEX）：89.4 / 86.9 / 36.0 / 48.8 / 34.2；Meta-Harness evolve 最高 93.0 但 OOD 平均 40.6；**RRSI evolve 只涨 1.1 个百分点（最低）**，OOD 三项全列最高（40.7 / 52.3 / 37.9） | 表 1，p.8 |
-| 相对初始 harness 的涨分 | evolve：TB2.1 +6.0、Harvey +1.1、EngDesign +4.9；留出：SWE +1.8、Harvey 同分布 +2.3、JobBench **+4.7**、GDPval +3.5、APEX +3.7、Frontier-Eng +4.3（六个留出 split 无一退步；上述 Δ 均为百分点） | 表 6，p.24 |
+| 相对初始 harness 的涨分 | evolve：TB2.1 +6.0、Harvey +1.1、EngDesign +4.9；留出：SWE +1.8、Harvey 同分布 +2.3、JobBench **+4.7**、GDPval +3.5、APEX +3.7、Frontier-Eng +4.3（六个留出 split 无一退步；上述 $\Delta$ 均为百分点） | 表 6，p.24 |
 | 成本 | 2.42M token/trial vs 无正则演化 3.80M（≈ −36%；摘要写 30%，与表格不符）；初始 harness 1.56M；AHE 最贵 3.82M（+58%）、OOD 低 4.4 分 | 表 2，p.9 / §4.3 |
 | 消融（agentic） | 无正则：evolve 92.8 / OOD 40.3 / 3.80M；去接受侧：91.5 / 41.0 / 3.59M；去提议侧：90.7 / 41.9 / 2.69M；完整：90.5 / 43.6 / 2.42M——两组正则**各自**贡献迁移能力 | 表 2，p.9 |
 | 跨 policy / 跨模型 | Gemini 3.5 Flash 当 policy：TB2.1 64.6 → 78.7（+14.1 个百分点）；演化出的 harness 直接跑更弱的 Gemini 3.1 Flash Lite：11.2 → 14.6（相对 +30.4%） | 表 3/4，p.9–10 |
@@ -512,7 +512,7 @@ flowchart LR
 3. **摘要与表格不一致（引用用表格值）**：摘要"30% fewer tokens"与表 2 的 3.80M → 2.42M（≈36%）不符；摘要"up to 4.3 points on OOD"与表 1/表 6 的 JobBench +4.7 不符（4.3 只对 Frontier-Eng 成立）；引言"up to 12.5%"只在 agentic 三项范围内是最大值（按四个 baseline 均值**复算**，全留出最大为 Frontier-Eng 的 22.9%；原文正文另印有**相对初始 harness** 的 24.3%——两种相对口径并存，引用时注明分母）。
 4. **§4.2 正文"consistently outperforms baselines on all held-out datasets"有反例**：Harvey LAB 同分布留出上 RRSI 与 Meta-Harness **并列 89.2**。
 5. **权重取值缺失**：带内规则的三个权重论文称"在表 5"，但表 5 没有这三行，全文只给定性说明（coding 的分数权重为 0）。
-6. **消融只在一个领域**（agentic）；**proposer/analyst/critic 与 policy 同源**（全是 Opus 4.8），换弱 proposer 是否成立未测；δ 与评测规模强耦合，任务量小或 judge 方差大时估计本身不稳。
+6. **消融只在一个领域**（agentic）；**proposer/analyst/critic 与 policy 同源**（全是 Opus 4.8），换弱 proposer 是否成立未测；$\delta$ 与评测规模强耦合，任务量小或 judge 方差大时估计本身不稳。
 7. **"L0/L1/L2 正则"只是功能类比**：不是优化带范数惩罚的目标，也不把异构组件当作连续参数向量的坐标（§3.1 与附录 D 开头反复强调）。正文里还有一处把成本规则写成"L1-style"（p.9），与 §3.1 给成本准入的 Ridge/L2 定位对不上，疑为笔误。
 8. **DomainGuard 是黑箱**：论文只有一句"每个领域自定的检查"，具体检查什么全文未展开。
 
@@ -665,7 +665,7 @@ flowchart TD
     I --> A
 ```
 
-- **三个可选阶段各有短路条件**（Digester 的 actionability 低于阈值 α、landscape 为空、没有类型安全候选），任一不满足就当轮 no-op；Critic 与门无条件执行。**图为主路径**：no-op 出口与 Critic 的一次修订回路未画出。
+- **三个可选阶段各有短路条件**（Digester 的 actionability 低于阈值 $\alpha$、landscape 为空、没有类型安全候选），任一不满足就当轮 no-op；Critic 与门无条件执行。**图为主路径**：no-op 出口与 Critic 的一次修订回路未画出。
 - **多 ship 规则**：同一轮可以 ship 多个**互不占用同一组件类别**（bucket-disjoint）的候选；排序靠前者优先，类别已被占用的候选跳过。
 - **跨轮软信号**：回归清单（逐任务列出比上一轮变差的任务）、Critic 的 `strategy_concern`、组件类别的命中率记分板、每轮 journal——下一轮的 Planner/Critic 读取它们，这是防"只盯失败 trace"的信息回路。
 - **共演化（可选外层）**：七步——rollout → 固定 verifier 打分 → 入 FIFO replay buffer（带 harness 版本标记）→ AEGIS 更新 harness（非参数）→ 对新增轨迹做一次前向、缓存 token 级旧策略概率 → GRPO 更新模型（参数）→ 带着新的（模型, harness）回到 rollout。两条更新读同一个 buffer，但**同一轮内互不条件于对方的输出**。
@@ -699,8 +699,8 @@ flowchart TD
 
 | 事实 | 数字 | 出处 |
 | --- | --- | --- |
-| 主结果 | 5 基准 × 3 任务模型 = 15 格，14 格改善；平均 +14.5 个百分点（15 个 Δ 的算术平均，非相对提升）；最高 +44.0 个百分点（ALFWorld/Qwen3.5，53.0→97.0）；唯一停滞 GAIA/GPT-5.4（Δ=0.0） | 表 4，p16；§6.2 |
-| 反比例缩放（有反例） | ALFWorld/Qwen +44.0、GAIA/Qwen +17.1、SWE-bench/Qwen +18.2；但 **WebShop 是反例**（Qwen 基线最低 36.0，Δ 反而最小 +13.0），τ³ 受天花板影响只 +1.1（上述 Δ 均为百分点） | §6.2，p15–17 |
+| 主结果 | 5 基准 × 3 任务模型 = 15 格，14 格改善；平均 +14.5 个百分点（15 个 $\Delta$ 的算术平均，非相对提升）；最高 +44.0 个百分点（ALFWorld/Qwen3.5，53.0→97.0）；唯一停滞 GAIA/GPT-5.4（$\Delta=0.0$） | 表 4，p16；§6.2 |
+| 反比例缩放（有反例） | ALFWorld/Qwen +44.0、GAIA/Qwen +17.1、SWE-bench/Qwen +18.2；但 **WebShop 是反例**（Qwen 基线最低 36.0，$\Delta$ 反而最小 +13.0），τ³ 受天花板影响只 +1.1（上述 $\Delta$ 均为百分点） | §6.2，p15–17 |
 | 变体隔离（GAIA/GPT-5.4） | final 87.4 vs 单 harness 49.5；peak 87.4 vs 73.8；final−peak 0.0 vs −24.3；演化 token 107.8M vs 143.7M（省约 25%，复算） | 表 5，p17 |
 | 四阶段 vs 单代理演进器 | AEGIS 87.4 vs CC SDK 86.4（差 1.0 个百分点，在 n=103 的一个标准误约 3.3 个百分点内；原文写作 3.3%）；token 107.8M vs 123.1M | 表 6，p18 |
 | 共演化 | 峰值：GAIA 37.4→41.7（+4.3 个百分点）、WebShop 49.0→54.0（+5.0 个百分点），均值 +4.7 个百分点；差距保持到末轮 | 图 5，p19；§6.5 |
@@ -709,7 +709,7 @@ flowchart TD
 ### 陷阱与边界
 
 1. **无留出评测（最重的一条）**：所有增益都在演化用的同一任务集上测量，且报的是**峰值**——同时带选择偏差与过拟合风险；作者明确写"held-out 泛化未评估"。
-2. **峰值可被噪声抬高**：论文自己的图注记 "Apparent peak, noise-inflated"——用相同配置重放 R12 掉到 81，R11 的真实水平约 83–84，与 R10 统计上同一平台。引用表 4 的 Δ 要打折看。
+2. **峰值可被噪声抬高**：论文自己的图注记 "Apparent peak, noise-inflated"——用相同配置重放 R12 掉到 81，R11 的真实水平约 83–84，与 R10 统计上同一平台。引用表 4 的 $\Delta$ 要打折看。
 3. **3 seeds 但主表无方差**：表 8 记每格 3 个随机种子，表 4 只给单值、无置信区间。
 4. **seesaw 对 sub-threshold 漂移盲视**：它只看已解任务的二元翻转，看不到"没跌破阈值但一直在退"的耦合；τ³ Telecom 单轮 −14.0 个百分点与 GAIA/GPT-5.4 的"执行悬崖"都是这个盲视的后果（论文自己承认）。
 5. **K（变体数上限）与"簇"的构造方式全文未给**：复现变体隔离最大的缺口。
@@ -742,10 +742,10 @@ flowchart TD
 
 | 部件 | 具体是什么 | 作用 |
 | --- | --- | --- |
-| 弱种子 H_seed | "可运行的兼容层，不是解题 agent"：解析任务与模型配置、暴露**被动**低层工具、写审计产物；**没有** agent 循环、任务分解、工具策略、上下文管理、持久状态、验证器、重试恢复、停止规则 | 未修改时在五个基准上**全 0 分**——任何非零 Creation 分数都只能来自创建者新增的执行逻辑 |
+| 弱种子 $H_{\mathrm{seed}}$ | "可运行的兼容层，不是解题 agent"：解析任务与模型配置、暴露**被动**低层工具、写审计产物；**没有** agent 循环、任务分解、工具策略、上下文管理、持久状态、验证器、重试恢复、停止规则 | 未修改时在五个基准上**全 0 分**——任何非零 Creation 分数都只能来自创建者新增的执行逻辑 |
 | 开发者环境 D | Claude Code 2.1.177（GPT-5.5 用 Codex） | 创建者的工位 |
-| 创建者 L_C | 6 个模型（Opus 4.8 / GPT-5.5 / Gemini 3.1 Pro / DeepSeek V4 Pro / Qwen 3.7 Max / Seed 2.0 Pro） | 造 harness、改 harness |
-| 执行模型 L_E | Self-Eval 下 = 创建者自己；Unified-Eval 下固定为 Gemini 3.1 Pro | 冻结后在 harness 里跑下游任务 |
+| 创建者 $L_C$ | 6 个模型（Opus 4.8 / GPT-5.5 / Gemini 3.1 Pro / DeepSeek V4 Pro / Qwen 3.7 Max / Seed 2.0 Pro） | 造 harness、改 harness |
+| 执行模型 $L_E$ | Self-Eval 下 = 创建者自己；Unified-Eval 下固定为 Gemini 3.1 Pro | 冻结后在 harness 里跑下游任务 |
 | 评测器 J | 各基准官方固定评测器 | 打分 |
 | 任务面 | 五基准共 2,207 个实例：SWE-bench Pro 731、Terminal-Bench 2.1 89、MLE-bench 75、EQ-Bench3 46、BrowseComp 1,266 | 能力面 |
 | 反馈集 | Evolution 专用：100 个 SWE-Pro + 全部 89 个 Terminal-Bench 任务 | 开发信号；只有它们产生官方分 |
@@ -827,11 +827,11 @@ flowchart TD
 
 | 名词 | 00220 Harness² | 00218 HarnessPro | 00214 Dream-RSI | 00212 RRSI | 00205 Prime Agent | 00199 HarnessX | 00189 HarnessDev |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **policy** | 只作普通搭配出现（`on-policy evidence`，指上一轮 checkpoint 自己的 rollout）；被改进的是 harness，执行模型冻结 | 普通搭配（verification policies / policy.json 等）；被演化的是 harness，执行模型（GPT-5.5 / GLM-5.2）冻结，不是策略参数 | **被进化的探索策略**（一份 Python 代码），决定"从哪搜、并行多少、何时停" | **被冻结的 LLM**（Opus 4.8），全程不训练——是"执行任务的模型" | 偶用该词但含义不同（"不可改写的基础策略"、配置项里的 policies），**没有**"可优化策略"的意思；被固定的对应概念是"模型权重（L0）不动" | 两层含义：RL 镜像里的**搜索过程**（π_evo，不训练）与 GRPO 训练的**模型策略**（π_θ）；只有后者是参数化策略 | 该词只作普通搭配出现（tool policy / solution policy / policy-free）；角色分工用 creator（造/改 harness 的模型）与 executor（跑任务的模型） |
+| **policy** | 只作普通搭配出现（`on-policy evidence`，指上一轮 checkpoint 自己的 rollout）；被改进的是 harness，执行模型冻结 | 普通搭配（verification policies / policy.json 等）；被演化的是 harness，执行模型（GPT-5.5 / GLM-5.2）冻结，不是策略参数 | **被进化的探索策略**（一份 Python 代码），决定"从哪搜、并行多少、何时停" | **被冻结的 LLM**（Opus 4.8），全程不训练——是"执行任务的模型" | 偶用该词但含义不同（"不可改写的基础策略"、配置项里的 policies），**没有**"可优化策略"的意思；被固定的对应概念是"模型权重（L0）不动" | 两层含义：RL 镜像里的**搜索过程**（$\pi_{\mathrm{evo}}$，不训练）与 GRPO 训练的**模型策略**（$\pi_\theta$）；只有后者是参数化策略 | 该词只作普通搭配出现（tool policy / solution policy / policy-free）；角色分工用 creator（造/改 harness 的模型）与 executor（跑任务的模型） |
 | **harness** | 两级：**执行 harness** = 8 个文件级组件（Table 5，p22）；**改进 harness** = 固定的阶段提示词 + 可变的库——它不是被训练的策略 | 完整 harness：instructions、tools/skills、context/memory、hooks、verification policies；演化成 lite/medium/heavy 三档 | 主要指其 §4.4 实验里的"围绕固定 LLM 的程序外壳"；被进化的策略本身是策略代码，不是 harness | 权重之外的**一切**（prompt、控制流、工具接口、记忆等 9 类组件），以源码形式被编辑 | **整个系统**（REPL + 子 agent + daemon + L3 状态）；"harness state" 特指 Continual Harness 的持久条目 | **一等对象** H =（模型角色配置 M，行为配置 C）；C 是按 8 个生命周期 hook 组织的 processor 列表 + 共享 slot | 生成物代码本身（agent 循环、工具、上下文、状态、生命周期、验证），代码统计/责任范围只算 `harness/` 目录 |
 | **L0 / L1 / L2** | 未使用 | 未使用 | 未使用 | **正则化的功能类比名**（退火预算 ≈ L0、剪枝 ≈ L1、成本准入 ≈ L2）——作者反复强调不是真的在优化带范数惩罚的目标 | **状态层级**（L0 权重 / L1 活动上下文 / L2 REPL 与子 agent / L3 磁盘态），每层有唯一写机制 | 未使用 | 未使用 |
-| **β** | 未使用 | 选择权重 β_m（成本权重；lite=2、medium=1、heavy=1），与 α_m 配对；不是预算旋钮 | **预算偏好旋钮**（策略内部单一标量，扫描取 0 / 0.25 / 0.5 / 0.75 / 1） | 成本规则系数 β0（基础容忍）、β1（每分增益的额度） | 未使用 | GRPO 目标里的 **KL 系数**（共演化实验取 0）；与 RRSI 的 β0/β1 无关 | 未使用 |
-| **evolve set / held-out / OOD** | **无 evolve set / OOD**（`evolve set` 与 `OOD` 均未出现）；LAB 本体 1,251 题，所用 100 题 held-out（+24 题 dev）沿用 Niklaus (2026) 的冻结划分，不是本文设计的留出协议；Harness² 全程只用测试流，不用训练半区 | D_train=10-task DPP coreset；D_val 用于候选评估/选择；D_test 为 held-out，演化结束后才评测；无 OOD | 无 evolve set / OOD 概念（"被反复评分的世界"这一角色由记录树承担）；但**用了 held-out**（Lasso 另有 6 个留出下游数据集） | evolve set = 唯一被反复测量的任务集（只在一个 suite 上演化）；held-out = 同分布留出（Harvey LAB 40 题）；OOD = 从未见过的其他 benchmark | 无 evolve / held-out / OOD 等划分（三词均未出现）；概念是"任务本身" | **无留出评测**：所有增益都在演化用的同一任务集上测，held-out 泛化明确未评估（作者自认） | 反馈集 = 100 SWE-Pro + 89 Terminal-Bench；held-out = 630 个不相交 SWE-Pro（事后审计，分数不回传） |
+| **$\beta$** | 未使用 | 选择权重 $\beta_m$（成本权重；lite=2、medium=1、heavy=1），与 $\alpha_m$ 配对；不是预算旋钮 | **预算偏好旋钮**（策略内部单一标量，扫描取 0 / 0.25 / 0.5 / 0.75 / 1） | 成本规则系数 $\beta_0$（基础容忍）、$\beta_1$（每分增益的额度） | 未使用 | GRPO 目标里的 **KL 系数**（共演化实验取 0）；与 RRSI 的 $\beta_0$/$\beta_1$ 无关 | 未使用 |
+| **evolve set / held-out / OOD** | **无 evolve set / OOD**（`evolve set` 与 `OOD` 均未出现）；LAB 本体 1,251 题，所用 100 题 held-out（+24 题 dev）沿用 Niklaus (2026) 的冻结划分，不是本文设计的留出协议；Harness² 全程只用测试流，不用训练半区 | $D_{\mathrm{train}}$=10-task DPP coreset；$D_{\mathrm{val}}$ 用于候选评估/选择；$D_{\mathrm{test}}$ 为 held-out，演化结束后才评测；无 OOD | 无 evolve set / OOD 概念（"被反复评分的世界"这一角色由记录树承担）；但**用了 held-out**（Lasso 另有 6 个留出下游数据集） | evolve set = 唯一被反复测量的任务集（只在一个 suite 上演化）；held-out = 同分布留出（Harvey LAB 40 题）；OOD = 从未见过的其他 benchmark | 无 evolve / held-out / OOD 等划分（三词均未出现）；概念是"任务本身" | **无留出评测**：所有增益都在演化用的同一任务集上测，held-out 泛化明确未评估（作者自认） | 反馈集 = 100 SWE-Pro + 89 Terminal-Bench；held-out = 630 个不相交 SWE-Pro（事后审计，分数不回传） |
 | **probe** | **机制名**：对比式改进的第二步——每个候选在同任务上执行一次，与参考执行比较行为（§2.2.1） | 普通词义（tools/quick-probe、tools/probe.py、smallest discriminating probe）；不是固定诊断集 | 论文用 reveal；代码 API 中每揭示一格算一次 probe | 未用作机制名（只在定性描述里出现：RRSI 接受的编辑含三个"标准库探针"） | 未用作机制名（只在 §3.3 提到模型自建的 probe function） | 未使用 | **每个基准前 5 个任务（共 10 个）的诊断评测**，永不算官方分 |
 | **refinement / evolve** | **refinement** = 对执行 harness 的逐任务改进；"evolve" 只作普通动词；两个循环叫 task-level recursion 与 harnessing-level recursion | evolution / epoch：逐 epoch 改 harness；无 "refinement" 机制名 | dreaming = 离线"提候选策略 → 回放评测 → 反馈改进" | 演化（evolve）= 对 harness 源码的搜索循环 | **refinement** = 把轨迹证据变成版本化 L3 条目的机制（含 `/refine` 命令） | §4 的 **adaptation** 环就是 harness-only 演化；§5 的 **co-evolution** 再把模型 GRPO 接进同一个 buffer（论文未给严格二分） | Evolution（RQ2）= 创建者用下游反馈持续改 harness 的评测阶段 |
 | **generation** | 只作普通词义出现（参考文献标题里的 code generation / workflow generation） | 普通词义（candidate generation、LLM-generated tests）；没有 "generation" 作为迭代单位 | 一次尝试 = 一个子节点 = **一次 discovery-agent 调用**（成本统一单位） | 未用作机制名（普通词义） | 未用作机制名（普通词义：kernel generation、model generations 等） | 未用作机制名（edit generation / code generation 等普通词义） | 未用作机制名（普通词义） |
@@ -850,8 +850,8 @@ HarnessPro 另有三个本文会用到的词：**label-free** = 演化期不用 
 
 本仓库 00192 笔记（[Awesome RSI 导读](../notes/blogs/awesome-rsi-understanding-rsi/note.md)）给自进化工作建了一套坐标系（四个主维度：进化什么 / 进化结构 / 谁来更新 / 更新时机；五个次级维度含验收标准、反馈来源等）。下面借这套坐标系把七篇放进去，各自的位置与差异一目了然（表述以本文各节为准）。表里没有单列「进化结构」一维——这里的「结构」指**版本谱系**，七篇分别是：
 
-- **Harness²**：「无跨任务版本谱系 + 只增不减的经验库」——每任务从 H_0 起、一次并行种群更新、结束即弃；跨任务积累的是库条目，而不是一条被继承的 harness 版本链。
-- **HarnessPro**：单次演化过程 + 每轮保留（至多）lite/medium/heavy 三个代表（A_t 最多 3 个；三个代表可来自不同父候选，是带选择的分支/多谱系，不是单链）；Git commit 可追踪/回退，但论文没有把它写成正式的回滚机制。
+- **Harness²**：「无跨任务版本谱系 + 只增不减的经验库」——每任务从 $H_0$ 起、一次并行种群更新、结束即弃；跨任务积累的是库条目，而不是一条被继承的 harness 版本链。
+- **HarnessPro**：单次演化过程 + 每轮保留（至多）lite/medium/heavy 三个代表（$A_t$ 最多 3 个；三个代表可来自不同父候选，是带选择的分支/多谱系，不是单链）；Git commit 可追踪/回退，但论文没有把它写成正式的回滚机制。
 - **Dream-RSI**：单链；旧版本留存可查阅，每轮候选集含当前版本，只保证回放分不降（它的**搜索**本身是一棵带并行批次的发现树，但那是单次 rollout 的结构，不是版本谱系）。
 - **RRSI**：单链，未定义显式回滚。
 - **Prime Agent**：无 harness 版本谱系（L3 条目仍有版本历史与回滚）。
@@ -862,8 +862,8 @@ HarnessPro 另有三个本文会用到的词：**label-free** = 演化期不用 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **进化什么** | 执行 harness（8 个文件级组件）+ 改进 harness 里的经验库；跨任务的载体是**库条目**，不是被继承的 harness | 完整 harness（instructions、tools/skills、context/memory、hooks、verification policies）；输出 lite/medium/heavy 三档，不是单一 harness | 探索策略代码（元层面） | harness 源码（组件级增删改） | harness 的持久状态（四类条目） | harness 配置/代码（模型角色、processor、prompt、工具、控制流）；共演化时还包括**模型权重** | 不提出进化方法——测量"模型能否自建/自改 harness"（harness 的变化是**被测现象**） |
 | **谁来改** | editor（INV/DOM 两 scope）、composer、selector 都是 Claude Opus 4.8；执行模型冻结；没有算法选择 | trajectory analyzer / planner / editor（LLM agents）；test synthesizer 只提供评估器；选择是算法（Pareto + 归一化加权距离） | policy-development agent 改写代码 | LLM proposer 起草 + **算法**选择 | agent 自己（或 `/refine` 的后台调用） | AEGIS 四阶段 meta-agent（Opus 4.6）；**确定性门拥有最终否决权** | 创建者模型（现成 coding agent 工作流） |
-| **何时改（更新时机）** | 任务内在线：参考执行 → 候选 → 探测 → 合成 → 终选；跨任务：任务结束后把采纳的 harness 与经验写进库 | 离线批次：每 epoch 在 D_train 上 rollout → 诊断 → 计划/编辑 → D_val 评估 → 选择；T=3/4 epochs；最终 D_test | 分两层：**发现树**在线累积；**策略代码**只在每轮离线阶段更新（在线阶段策略当轮固定） | 离线批次：每轮只在 evolve set 上评测后改 | 在线：任务进行中、轮次边界 | 离线批次：每轮在适应批次上 rollout 后改；共演化时**同一轮内**依次执行 AEGIS 与 GRPO，互不条件于对方输出 | 离线批次：每对完整评测之间 |
-| **验收标准** | **无分数门槛、无非补偿门**：合成器按证据合并/取舍/保留原状，终选只挑不改；唯一硬门是 harness 合法性校验（skill 触发句 / 无 Jinja 花括号 / 脚本随附） | PR_val ≥ PR_val(h0)；Pareto 非支配；每档 J_m 最小；每轮最多 3 个；最终 held-out test | 回放分最高者胜（当前策略始终在候选集里 ⇒ 只保证代理分不降） | 泄漏筛查 + 三道非补偿准入条件（噪声地板 / 成本规则 / DomainGuard）——全过才准入 | 无量化门槛；条目可增删改、可回滚；不改写不可变的基础 prompt | Critic + 确定性门（manifest 完整性 → 配置规范化 → build/冒烟 → **seesaw：不回归任何已解任务**）；变体隔离时按变体作用域检查 | 协议本身（成对提交、预算、探针、申报）+ 事后留出审计 |
+| **何时改（更新时机）** | 任务内在线：参考执行 → 候选 → 探测 → 合成 → 终选；跨任务：任务结束后把采纳的 harness 与经验写进库 | 离线批次：每 epoch 在 $D_{\mathrm{train}}$ 上 rollout → 诊断 → 计划/编辑 → $D_{\mathrm{val}}$ 评估 → 选择；$T=3/4$ epochs；最终 $D_{\mathrm{test}}$ | 分两层：**发现树**在线累积；**策略代码**只在每轮离线阶段更新（在线阶段策略当轮固定） | 离线批次：每轮只在 evolve set 上评测后改 | 在线：任务进行中、轮次边界 | 离线批次：每轮在适应批次上 rollout 后改；共演化时**同一轮内**依次执行 AEGIS 与 GRPO，互不条件于对方输出 | 离线批次：每对完整评测之间 |
+| **验收标准** | **无分数门槛、无非补偿门**：合成器按证据合并/取舍/保留原状，终选只挑不改；唯一硬门是 harness 合法性校验（skill 触发句 / 无 Jinja 花括号 / 脚本随附） | $\mathrm{PR}_{\mathrm{val}}$ ≥ $\mathrm{PR}_{\mathrm{val}}(h_0)$；Pareto 非支配；每档 $J_m$ 最小；每轮最多 3 个；最终 held-out test | 回放分最高者胜（当前策略始终在候选集里 ⇒ 只保证代理分不降） | 泄漏筛查 + 三道非补偿准入条件（噪声地板 / 成本规则 / DomainGuard）——全过才准入 | 无量化门槛；条目可增删改、可回滚；不改写不可变的基础 prompt | Critic + 确定性门（manifest 完整性 → 配置规范化 → build/冒烟 → **seesaw：不回归任何已解任务**）；变体隔离时按变体作用域检查 | 协议本身（成对提交、预算、探针、申报）+ 事后留出审计 |
 | **反馈来源** | 参考执行 vs 候选执行的**行为对比**（改进期不接 verifier、不读分数；benchmark 判分只用于事后评测） | 固定 LLM 生成测试的 pass rate + token 成本（label-free；无 ground truth/官方测试/grader） | 记录树里**已发生**的真实评测分 | 有限 evolve set 的分数与 token 成本 | 执行轨迹证据本身（无 verifier 模型） | 完整 trace + 固定 verifier 打分（按 pass@2 聚合） | 双基准全量评测的逐任务反馈 |
 | **主要代价** | k=5 是 5 次参考 + 10 次探测 + 5 次合成后执行；无墙钟数据；库只增不减 | 演化循环的 rollout/analyzer/planner/editor/test synth 未报告；每任务成本按 token 价格计 | 回放算力 + 开发 agent 调用（成本口径未含） | 评测开销（Harvey LAB 一次完整评测约 14,000 条 rubric 判定，RRSI §B.3，p.17） | 测试时算力与长时程运行成本 | 每轮全任务集 rollout（最多 15 轮；meta-agent 100–175M token）；部署后不再需要 meta-agent | 宿主评测资源（一对完整评测两腿全量） |
 | **论文自证的效果强度** | 12/12 组合全为正（+11.5 / +4.5 / +11.8）；但 JobBench 只以 36.0 对 35.8 领先（SD 2.3），单 judge、无显著性检验 | heavy vs RHO 六组均 pass 更高、成本更低；GPT 平均 +2.0 pp / −26.1%（逐项均值）；GLM 平均 +2.3 / −34.5%（复算）；有 held-out test，但 3/2 runs 语义不清、演化成本未报告 | 分域参差：数学 3 项里 1 项改进、1 项并列、1 项差于自己的固定基线；Lasso 的均值改善由 RCV1 单集驱动；harness 域 +8.4 分（相对种子，无固定策略对照） | 六个留出 split 无一退步（含整体复跑），OOD 最多 +4.7 个百分点 | 多数比较是"接近/噪声级"，ARC 的对比是外部参照 | 15 格中 14 格改善、均值 +14.5 个百分点（**峰值口径、无留出**）；变体隔离 GAIA +13.6 个百分点；共演化峰值再 +4.7 个百分点 | Evolution 涨分部分迁移（53.1% 同向），四条固定执行器设定里三条留出为负 |
@@ -884,7 +884,7 @@ HarnessPro 另有三个本文会用到的词：**label-free** = 演化期不用 
 
 **本文的核对手段**：七篇原文均按上表版本重新获取，核心正文/表格与将写入本文的附录关键段逐项核对（前四篇 2026-10-15；HarnessX 2026-10-17，其 PDF sha256 与笔记档案记录逐字节一致；HarnessPro 2026-10-26，按当前 v2 sha `c633082a…`，其笔记经三轮复核；Harness² 2026-10-29，v1 sha `440be1f6…`，Table 1–7 与式 (1)–(4) 在渲染页逐格/逐符号核对，并经独立 agent 复核后修正）；附录 D 的完整 listing 未逐行核对（只核结构与关键段）。前四篇在生成阶段做了多轮核对，其中另派独立 agent 做了三轮复核——第一轮覆盖全部表格、关键公式符号、图内标签与「论文未给」类否定断言；第二轮复查修正项与内部一致性；第三轮做读者视角连贯性检查与数字抽查；HarnessX 由独立核对逐节复核后写入。核对以 PDF 文本层（含逐字符坐标与字体信息）为主，表格数字逐格核对；**图内读数**（如 Dream-RSI 图 6 的四条终值、图 7 的逐轮数值、HarnessX Figure 4 的逐轮读数、Harness² Figure 5 的 Best-of-k 灰柱）沿用原笔记档案（`audit.md`）的像素测量并经复核，未对全部曲线中段重新渲染测量；本文引用的数字一律以正文与表格值为准，图内读数与复算值的判断在正文里已就地标明。各篇更细的未核清单见对应笔记的维护档案 `audit.md` 与本文各节标注。
 
-**Dream-RSI 的版本选择**：README 该行指向 arXiv，故本文以 **arXiv v2** 为准；仓库归档的 36 页项目页版（≈ arXiv v1：页数、数字一致，措辞有修订）仅用于版本比对。两版**共享的数字完全一致**，但**式 (1) 被重写过**（v1 = 三分项"最好分 − β1 × 工作量 + β2 × 并行奖励"；v2 = "归一化前沿面积 − λ × 并行惩罚"，与实现一致），且 v2 收紧了三处口径、新增 harness 域与 PACEvolve 基线。引用方法时请按 v2；读旧笔记时注意这一差异。
+**Dream-RSI 的版本选择**：README 该行指向 arXiv，故本文以 **arXiv v2** 为准；仓库归档的 36 页项目页版（≈ arXiv v1：页数、数字一致，措辞有修订）仅用于版本比对。两版**共享的数字完全一致**，但**式 (1) 被重写过**（v1 = 三分项"最好分 − $\beta_1$ × 工作量 + $\beta_{2}$ × 并行奖励"；v2 = "归一化前沿面积 − $\lambda$ × 并行惩罚"，与实现一致），且 v2 收紧了三处口径、新增 harness 域与 PACEvolve 基线。引用方法时请按 v2；读旧笔记时注意这一差异。
 
 **HarnessPro 的版本选择**：README 该行指向 arXiv 官方页，故本文以 **arXiv v2**（41 页，2026-10-20）为准；v1（2026-10-19）与 v2 的差异是第 2 单位 `Z.AI Co., Ltd.`→`Z.AI`、第 5 单位 `Kuaishou–Kuaishou Technology`→`Kling AI`、补共同一作/通讯作者标记；正文/Table 2 数字不变。v2 PDF 在 2026-10-25 与 2026-10-26 两次抓取得到不同副本：旧副本（sha `ce88e54a…`）p4 Figure 1 不完整，当前副本（sha `c633082a…`）完整；两版除 p4 外逐页文本一致。本文按当前 v2 写；旧副本的 Figure 1 缺陷不算当前原文的问题。
 

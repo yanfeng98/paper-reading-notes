@@ -67,7 +67,7 @@
 
 ### 一个走通的例子：为什么必须 early stop
 
-Appendix A 的最小反例（$R=1$、$\gamma=2$、$a_1=0.8$，`SPS(1)=1.0`、`SPS(2)=0.5`、`SPS(3)=0.45`）：
+Appendix A 的最小反例（$R=1$、$\gamma=2$、$a_1=0.8$，$\mathrm{SPS}(1)=1.0$、$\mathrm{SPS}(2)=0.5$、$\mathrm{SPS}(3)=0.45$）：
 
 - 验证 0 个与 1 个 draft token 的期望吞吐：$\Theta_0=1.0$、$\Theta_1=(1+0.8)\times 0.5=0.9$。
 - 若第一个 draft token 使 $c_2=0.9$，则 $a_2=0.72$、$\Theta_2=(1+0.8+0.72)\times 0.45=1.134$，全局最大在 $\ell=2$；若它使 $c_2=0$，则 $\Theta_2=1.8\times 0.45=0.81$，全局最大退回 $\ell=0$。

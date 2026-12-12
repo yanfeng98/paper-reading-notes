@@ -111,7 +111,7 @@ HC 的不稳定不是「混合」本身造成的，而是「混合矩阵不受�
 | $\mathcal{H}_l^{\mathrm{res}}$ | 流间混合矩阵（残差映射） | $\mathbb{R}^{n\times n}$，双随机 |
 | $\mathcal{H}_l^{\mathrm{pre}},\mathcal{H}_l^{\mathrm{post}}$ | 读入 / 写出映射 | $\mathbb{R}^{1\times n}$；取值 (0,1)、(0,2) |
 | $n$ | 残差流条数（扩展率） | 4 |
-| $C$ | 单条流宽度（= d_model） | 27B 时 2560 |
+| $C$ | 单条流宽度（= `d_model`） | 27B 时 2560 |
 | $\tilde{\mathbf{x}}_l$ | 展平后的残差流 | mHC 下 $\mathbb{R}^{1\times nC}$；HC 的 Eq (5) 里同记号是 $\mathbb{R}^{n\times C}$（RMSNorm 只作用最后一维） |
 | $\mathrm{vec}(\cdot)$ | 把 $n\times C$ 展平为 $1\times nC$ | — |
 | $\tilde{\mathcal{H}}_l^{\mathrm{pre/post/res}}$ | 投影前的未约束系数 | pre/post 为 $1\times n$，res 为 $1\times n^2$（`mat` 后 $n\times n$） |

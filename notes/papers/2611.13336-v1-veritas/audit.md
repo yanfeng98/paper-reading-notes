@@ -435,3 +435,15 @@ Table 9 把 Terminal-Bench 的候选按类型拆开，TPR/TNR 的计算中**缺�
   1. **oracle TPR 的覆盖范围**：`note.md` 的「生成的 verifier 偏严」与「交付比判断更能拉动 κ*」两处原写「七个 plain harness 与 Veritas 的 oracle TPR 都低于 0.5」而未限定基准。Table 9 是 **Terminal-Bench（33 tasks）** 上的读数，论文 §4.5/§5 也把「主要错在拒绝正确解」限定在 Terminal-Bench；已在这两处补「Terminal-Bench / 33 个 oracle 候选（Table 9）」，并把因果句限定为「在这套候选上」。
 - **未修/仍无法确认**：pi 的 judged-subset 0.671 仍无法从表格复核（论文只给 pi 一个数，未给其他 harness 的 judged-subset κ）；Table 5 的 τ² 缺报原因按原文 47 个 banking 任务未交付，属于「未测量」。
 - **覆盖度**：A（表/数字）复核 Table 2/3/4/8/9；B（机制）复核 κ/κ*、TPR/TNR、五道 gate 与候选构造；C（引用）复核 Eq/Table 页码；D（措辞）复核「缺失 verdict 计错」与「不把官方 verdict 当 ground truth」；E（图）本轮未重测 Figure 1；F（读图）未重做；G（遗漏）复核前置知识六条与 §7 的候选/评分候选区分；H（一致性）复核 TPR 的两个出现处；I（方法自足）复核符号表与 TPR/TNR 公式补写。
+
+## 公式渲染修复（2026-12-11）
+
+> 2026-12-11 维护性改动，不改变笔记的任何事实性内容。
+
+站点用 MathJax 渲染 `$…$` 与 ```math 围栏，但行内代码（反引号）不会进入 MathJax。此前部分笔记把数学记号写成行内代码、或用了站点构建缺扩展的 TeX 命令，网页上会显示成等宽代码或红字。本轮统一改为行内公式；伪代码行引用、API/配置名、路径与命令仍保留行内代码。
+
+- `κ` / `κ\*` 统一为 $\kappa$ / $\kappa^{*}$，与符号表一致。
+- `τ²`、`τ²-bench` 属基准专名，保持纯文本不做公式化。
+- `E / R / H` 这类机制代号保持原样（不是公式）。
+
+**验证**：改动后用站点自己的 `site/vendor/mathjax/tex-svg.js` 对全仓库 48 篇（7,429 条 display/行内公式）逐条排版，0 失败、0 红字；受影响页面跑 `check_render.mjs`，`mathErrors=0`、公式计数与 `data-expected-*` 一致。

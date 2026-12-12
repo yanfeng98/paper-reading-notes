@@ -66,8 +66,8 @@ CSA 用 $m=4$，压得轻、保细节，再用 top-k 在全部历史里挑出相
 ### 一个走通的账（1M 上下文）
 
 - V3.2 的 token 级稀疏：每层要为约 1,024K 个 token 各留一份 KV（只有被 top-k 选中的 2048 个参与计算，但存储仍在）。
-- CSA：先压成约 262,144 个 entry。每个 entry 由 `2m` 个原始 token 压成（相邻 entry 的窗口重叠），净压缩率仍是 1/4。核心注意力只看 top-k 个 entry 加 128 token 滑窗。
-- 信息容量：Pro 的 $k=1024$、$m=4$，选中 entry 的等效压缩长度 $k\cdot m=4096$ 个 token；但每个 entry 实际由 `2m=8` 个原始 token 压成，若选中的 entry 不相邻，原始 token 覆盖上界是 $2mk=8192$。top-k 的选择范围是**全部历史**，不是最近 4096 token。
+- CSA：先压成约 262,144 个 entry。每个 entry 由 $2\,m$ 个原始 token 压成（相邻 entry 的窗口重叠），净压缩率仍是 1/4。核心注意力只看 top-k 个 entry 加 128 token 滑窗。
+- 信息容量：Pro 的 $k=1024$、$m=4$，选中 entry 的等效压缩长度 $k\cdot m=4096$ 个 token；但每个 entry 实际由 $2m=8$ 个原始 token 压成，若选中的 entry 不相邻，原始 token 覆盖上界是 $2mk=8192$。top-k 的选择范围是**全部历史**，不是最近 4096 token。
 - HCA：1M 下约 8192 个 entry，稠密注意力的成本可以接受。
 - 合起来：相对 V3.2，Pro 的单 token FLOPs 是 27%、KV cache 是 10%；Flash 是 10% 与 7%。相对 BF16 GQA8（head dim 128）基线，1M 下 KV cache 约为该基线的 2%。
 

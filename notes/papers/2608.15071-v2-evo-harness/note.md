@@ -42,7 +42,7 @@ Figure 2（p2）把三种设置并排：
 
 - **Offline**：先收集经验，再离线分析、挖模式、迭代技能；
 - **Practical online stream**：任务按时间顺序一个个来，每次执行只留下 Experience 1…N；
-- **Evo-Harness**：每个 batch 后把 memories 编译进 Harness H₁→H₂→…，再用更新后的 harness 指导后续任务。
+- **Evo-Harness**：每个 batch 后把 memories 编译进 Harness $H_1\to H_2\to\cdots$，再用更新后的 harness 指导后续任务。
 
 于是问题写成：**给定一条任务流，冻结的 agent 能否通过不断更新一个外部 harness 来变好？** 「冻结」指模型参数不动；「外部 harness」是一组可读的 guidance entries，不是权重，也不是 harness 源码（§3.1）。
 

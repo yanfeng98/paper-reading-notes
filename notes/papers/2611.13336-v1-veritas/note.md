@@ -20,7 +20,7 @@
 - **解决什么问题**：自我改进循环每一轮都要靠 verifier 判分；没有 verifier 的任务进不了循环，verifier 有漏洞的循环会去优化漏洞（reward hacking），而现有基准的官方 verifier 本身也被审计出缺陷。
 - **核心想法**：直接让 coding agent"写个测试"会系统性失败，原因不是模型弱，而是 verifier 判的是候选留下的证据、要检查任务文本没写的领域规则、写的时候既没有候选也没有标签，因此没有测试可跑。三个机制分别补这三点。
 - **怎么做到**：E 在写作前声明判分时能看见哪些证据（含"状态优先"）；R 把 19,603 条领域规则挂成 `/rubric_lib` 文件树，只在证据含 trajectory 时激活；H 用九条原则替代缺失的测试。三者加到 OpenCode 上就是 Veritas。
-- **关键结果**：固定 GLM-5.2 时，七个 plain harness 在 τ²-bench 上的 κ\* 从 0.164 到 0.726；Veritas 在四个执行类基准上都高于这七个（0.787 / 0.720 / 0.465 / 0.548），比最强 plain harness 高 0.027–0.078；把 E/R/H 原样加到 Codex 与 Claude Code 上，跨三个 harness 的 12 个 harness–基准对里 9 个提升。
+- **关键结果**：固定 GLM-5.2 时，七个 plain harness 在 τ²-bench 上的 $\kappa^{*}$ 从 0.164 到 0.726；Veritas 在四个执行类基准上都高于这七个（0.787 / 0.720 / 0.465 / 0.548），比最强 plain harness 高 0.027–0.078；把 E/R/H 原样加到 Codex 与 Claude Code 上，跨三个 harness 的 12 个 harness–基准对里 9 个提升。
 - **定位**：这是一篇"给 verifier 写 harness"的系统论文，方法上还可单独记的是"先认证官方 verifier、再把它当标签"的评测流程。它没有把生成的 verifier 放回改进循环做实证，作者把这一步列为 future work。
 
 ---
@@ -72,10 +72,10 @@
 
 ### 代价
 
-- **要给每个基准写契约和 adapter**：verifier 从"一个分数"变成"一个有输入输出、能在容器里跑的程序"，probe、repair、κ\* 才有意义；新增基准的成本主要在这里。
+- **要给每个基准写契约和 adapter**：verifier 从"一个分数"变成"一个有输入输出、能在容器里跑的程序"，probe、repair、$\kappa^{*}$ 才有意义；新增基准的成本主要在这里。
 - **R 只在有 trajectory 的基准上有效**：SWE、Terminal-Bench、TB-Science 只给最终状态（Table 4 表注明确说 SWE 上 R 从不激活）；两个 pairwise 基准只给两个 response，按"证据须含 agent 的 $\tau$"的定义 R 也不适用，但论文没有单独交代这两个基准的 R 开关。本文对 R 的正面证据基本集中在 τ²-bench。
 - **生成的 verifier 偏严（Terminal-Bench，Table 9）**：在该基准的 33 个 oracle 候选上，七个 plain harness 与 Veritas 的 oracle TPR 都低于 0.5（Veritas 0.45；只有 Claude Code + ERH 达到 0.52），Veritas 也只接受 45% 的 reference solution；在真实循环里，拒绝正确解会浪费轮次。D.4 还显示 Veritas 可能过宽（只验格式与 cysteine，没有验"这些 cysteine 真的形成二硫键"）。
-- **κ\* 把"没交付"记成"判错"**：交付率低的 harness 会被重罚，这是指标选择而非缺陷，但跨 harness 比较时必须知道这一点。
+- **$\kappa^{*}$ 把"没交付"记成"判错"**：交付率低的 harness 会被重罚，这是指标选择而非缺陷，但跨 harness 比较时必须知道这一点。
 
 ### 三个机制是怎么咬合的
 
@@ -97,11 +97,11 @@
 | $\tau$ | 候选的 trajectory：agent 在尝试中产生的消息与工具调用序列 | 序列；pairwise 基准里不存在 |
 | $V$ | 被 harness 生成的 verifier 程序 | 原文未给形式定义；按上下文理解为可加载、可调用的程序，pairwise 上返回偏好而非 PASS/FAIL |
 | E / R / H | 证据头 / 领域规则库 / 作者原则 | 三个机制，见下 |
-| $\kappa$ | Cohen's κ，扣除碰巧一致后的一致性 | $\kappa=1$ 完全一致，$\kappa=0$ 为 chance 水平，可为负 |
+| $\kappa$ | Cohen's $\kappa$，扣除碰巧一致后的一致性 | $\kappa=1$ 完全一致，$\kappa=0$ 为 chance 水平，可为负 |
 | $p_o$ | verdict 与标签一致的比例 | $[0,1]$ |
 | $p_V$、$p_L$ | verdict、标签中 PASS 的比例 | $[0,1]$ |
 | $p_e$ | 碰巧一致的期望比例 | $p_Vp_L+(1-p_V)(1-p_L)$ |
-| $\kappa^{*}$ | 主指标：缺失 verdict 按"与标签相反"补齐后算的 κ | 与 $\kappa$ 同量纲，下界更差 |
+| $\kappa^{*}$ | 主指标：缺失 verdict 按"与标签相反"补齐后算的 $\kappa$ | 与 $\kappa$ 同量纲，下界更差 |
 | $\mathrm{TPR}$、$\mathrm{TNR}$ | 按候选类型拆开的召回与特异度 | 只在 Table 9 用；缺失 verdict 计为错，见 §6 |
 
 记号提醒：原文用 E 表示证据头，同时用 $E_0$/$E_f$ 表示环境状态，两套记法撞车；本笔记按原文照写，靠上下文区分。
@@ -127,7 +127,7 @@
 
 **逐项读法**：以 TPR 为例，分母是官方测试接受的全部候选，分子是其中 $V$ 也判接受的；TNR 对称，分母换成官方拒绝、分子换成 $V$ 也拒绝。缺失 verdict 不进分子，所以在"缺失算错"的口径下自动落入错误一侧。
 
-- **④ missing verdict counted as wrong 的口径。** verifier 没交付或跑不起来时没有 verdict；$\kappa^{*}$ 不允许把它当"未参与"，而是替成"与标签相反"的 verdict——标签 PASS 补 FAIL，标签 FAIL 补 PASS。于是分母始终是全部 certified candidate，交付率低的 harness 会被系统性压低；把它与"只在拿到 verdict 的候选上算"的 judged-subset κ 混读，就会把"没交付"误读成"判得差"。直觉：$\kappa^{*}$ 同时测量"交付"与"判断"，单看一个数字无法区分两者。（本笔记补充（前置）；原文 §4.1 的 Metrics 段（p6）与 Figure 1 表注（p2）有定义。）
+- **④ missing verdict counted as wrong 的口径。** verifier 没交付或跑不起来时没有 verdict；$\kappa^{*}$ 不允许把它当"未参与"，而是替成"与标签相反"的 verdict——标签 PASS 补 FAIL，标签 FAIL 补 PASS。于是分母始终是全部 certified candidate，交付率低的 harness 会被系统性压低；把它与"只在拿到 verdict 的候选上算"的 judged-subset $\kappa$ 混读，就会把"没交付"误读成"判得差"。直觉：$\kappa^{*}$ 同时测量"交付"与"判断"，单看一个数字无法区分两者。（本笔记补充（前置）；原文 §4.1 的 Metrics 段（p6）与 Figure 1 表注（p2）有定义。）
 
 - **⑤ 测试生成、变异测试与对抗候选。** 测试生成是让模型从问题陈述或 issue 写出可执行测试；变异测试先对正确实现做小改动（删一行、翻转比较符、改一个常数）得到"变异体"，再看测试能否抓住，用抓住的比例衡量测试强度。本篇把两者接起来：认证官方 verifier 时从 reference 机械派生 near-miss（变异体）与 equivalent（等价体），再加上 no-op、截短脚本、破坏输出这类对抗候选，最后用官方测试去测它们；生成 verifier 时没有候选可跑，所以只能用写作原则代替"跑测试"。直觉：有已知正确性的候选，才能把"测试好坏"变成可测的量。（本笔记补充（前置）；候选构造见原文 Appendix B.1（p16–17），"生成测试没有候选可跑"见 §1（p2）。）
 
@@ -162,7 +162,7 @@ flowchart LR
 
 ![Figure 1：Veritas 总览](assets/figure1-overview.png)
 
-*Figure 1（原文 p2）：(a) 三个机制分别对应三种失败；(b) 固定模型与契约、只变 harness 的对比设置；(c) 四个执行类基准上的 κ\* 与相对最强 plain harness 的差值（τ² +0.061、SWE +0.027、TB +0.078、TB-Sci +0.074）。*
+*Figure 1（原文 p2）：(a) 三个机制分别对应三种失败；(b) 固定模型与契约、只变 harness 的对比设置；(c) 四个执行类基准上的 $\kappa^{*}$ 与相对最强 plain harness 的差值（τ² +0.061、SWE +0.027、TB +0.078、TB-Sci +0.074）。*
 
 ### 2. 证据头 E：先声明 verifier 能看到什么
 
@@ -190,7 +190,7 @@ H 是九条短规则、所有基准相同，分三组：**判什么**（判任�
 
 还有一条边界要说清：这条循环改的是 harness 的指令与运行参数，不是某个已生成的 verifier；生成的 verifier 从未被放回循环去改进 solver，原文把这一步列为 future work。原文 Algorithm 1（p15）给出一轮的伪代码，Table 6（p16）按阶段汇总 32 轮。
 
-### 6. 指标：κ 与 κ\*
+### 6. 指标：$\kappa$ 与 $\kappa^{*}$
 
 原文 p6 给出一致性指标，原文没有给它公式编号：
 
@@ -200,7 +200,7 @@ H 是九条短规则、所有基准相同，分三组：**判什么**（判任�
 
 **逐项读法**：$p_o$ 是 verdict 与官方标签"表面一致"的比例；$p_e$ 是假设两者独立、只按各自 PASS 比例 $p_V$、$p_L$ 投放时预期的碰巧一致率，其中 $p_Vp_L$ 是双方都判 PASS 的碰巧一致、$(1-p_V)(1-p_L)$ 是双方都判 FAIL 的碰巧一致。分子扣掉碰巧一致，分母把剩下可一致的空间归一化，所以 $\kappa=1$ 是完全一致、$\kappa=0$ 是 chance 水平（例如对每个候选都返回多数标签）、负值低于 chance。
 
-四个执行类基准的主指标是 $\kappa^{*}$：在全部 certified candidate（§7 的 gate 通过的候选）上按上式算，但**每个缺失的 verdict（包括 verifier 跑不起来）都用"与标签相反的 verdict"代替**。这是刻意不对称的惩罚，把"没交付"记成"判错"；论文另给缺失数与 judged-subset κ（只在拿到 verdict 的候选上算）作拆解。读者要记住：**κ\* 低不等于判得差，也可能是没交付；κ\* 高也不保证 judged-subset 最好**（pi 就是反例）。
+四个执行类基准的主指标是 $\kappa^{*}$：在全部 certified candidate（§7 的 gate 通过的候选）上按上式算，但**每个缺失的 verdict（包括 verifier 跑不起来）都用"与标签相反的 verdict"代替**。这是刻意不对称的惩罚，把"没交付"记成"判错"；论文另给缺失数与 judged-subset $\kappa$（只在拿到 verdict 的候选上算）作拆解。读者要记住：**$\kappa^{*}$ 低不等于判得差，也可能是没交付；$\kappa^{*}$ 高也不保证 judged-subset 最好**（pi 就是反例）。
 
 Table 9 用的 $\mathrm{TPR}$/$\mathrm{TNR}$ 是 Terminal-Bench 上 certified 候选按类型拆开的另一种切法（覆盖 33 个 oracle、33 个 no-op 与 89 个被官方测试拒绝的派生候选）：$\mathrm{TPR}$ 是"官方接受且 $V$ 也接受"占"官方接受"的比例，$\mathrm{TNR}$ 是"官方拒绝且 $V$ 也拒绝"占"官方拒绝"的比例（公式见前置知识 ③）。这两个比率同样**把缺失 verdict 计为错**。表注只对最后一行额外说明：那一行的分母是 89 个被官方测试拒绝的派生候选（Terminal-Bench 的 trunc/linedrop 与 C1–C5），不是 33 个任务；前两行才分别以 33 个 oracle 候选、33 个 no-op 候选为分母。把它推广成"三行都在 33 个任务上算"会读错。
 
@@ -210,7 +210,7 @@ Table 9 用的 $\mathrm{TPR}$/$\mathrm{TNR}$ 是 Terminal-Bench 上 certified �
 
 τ²-bench 146 个任务里 89 个 verifier "full power"，这 89 个分成 43 fit / 19 validation / 27 test，4 个 fit/validation 的 banking 任务无法打包，所以实际评分 58 个；SWE-bench Verified 对 140 个任务跑 gate，两个 sympy 任务违反 G5 被排除，剩 138 个 certified 任务；Terminal-Bench 66 个里 33 个通过、TB-Science 70 个里 39 个通过。两个重要口径：**认证是可信标签的必要条件、不是充分条件**；**G3 与 G5 只在 τ² 和 SWE 上跑**，两个 terminal 基准只跑了 G1/G2/G4，所以摘要里的 "certify" 在四个基准上强度不同。
 
-**认证候选与评分候选的关系要分清**：τ² 与 SWE 的评分候选不是上面这组认证候选，而是——τ²：agent run、去掉最后一个改数据库动作的同一 run、空 run；SWE：gold patch、空 patch、删掉一行新增代码的 corrupted patch。两个 terminal 基准的评分候选就是认证用的那组（oracle、no-op、trunc/linedrop、C1–C5 破坏输出，TB-Science 另有 C6），G4 只把被官方测试错误接受的候选剔除。官方 verifier 给评分候选打标签，再按 §6 的 κ* 比较。
+**认证候选与评分候选的关系要分清**：τ² 与 SWE 的评分候选不是上面这组认证候选，而是——τ²：agent run、去掉最后一个改数据库动作的同一 run、空 run；SWE：gold patch、空 patch、删掉一行新增代码的 corrupted patch。两个 terminal 基准的评分候选就是认证用的那组（oracle、no-op、trunc/linedrop、C1–C5 破坏输出，TB-Science 另有 C6），G4 只把被官方测试错误接受的候选剔除。官方 verifier 给评分候选打标签，再按 §6 的 $\kappa$* 比较。
 
 ### 8. 与已有方法的结构差异
 
@@ -251,7 +251,7 @@ Table 9 用的 $\mathrm{TPR}$/$\mathrm{TNR}$ 是 Terminal-Bench 上 certified �
 
 - **消融把三个机制的分工说清楚了**（Table 4，OpenCode 上逐项去掉）。τ² 上三个都重要而 H 最重：0.787 → 0.250（−H）、0.472（−R）、0.726（−E）。SWE 上 E 管交付不管判断：0.741 → 0.579（−E），无 verdict 的候选从 15 升到 46，但 judged-subset 只从 0.807 掉到 0.779；`−R` 与 Full 同为 0.741，因为证据里没有 trajectory（Table 4 表注：SWE 的 Full 是消融系列自己的一跑，与 Table 2 的 0.720 是同配置的另一次运行）。这组结果说明：E 与 R 提供信息，H 决定信息能不能变成正确 verdict。
 
-- **"交付"比"判断"更能拉动 κ\***。pi 的 judged-subset agreement 是 0.671（论文称所有 harness 最高），但 67/189 个候选没有 verdict，κ\* 只有 0.048；Veritas 只缺 7 个。另一侧，在 Terminal-Bench 的 33 个 oracle 候选上（Table 9），所有 plain harness 与 Veritas 的 oracle TPR 都低于 0.5（Veritas 0.45；只有 Claude Code + ERH 达到 0.52），说明在这套候选上生成的 verifier 主要错在**拒绝正确解**，而不是接受错误解（no-op TNR：plain 0.64–0.94、Veritas 0.97、Claude+ERH 1.00）。换模型时（Table 5），Qwen3.7-Plus 与 Gemini 3.5 Flash 上 Veritas 在四个执行类基准全胜，GPT-5.6-sol 上厂商 harness 在 SWE/TB/TB-Sci 三项更好；GPT 的 τ² 没报，是因为 47 个 banking 任务一个 verifier 都没交付——那是"未测量"，不是"表现好"。
+- **"交付"比"判断"更能拉动 $\kappa^{*}$**。pi 的 judged-subset agreement 是 0.671（论文称所有 harness 最高），但 67/189 个候选没有 verdict，$\kappa^{*}$ 只有 0.048；Veritas 只缺 7 个。另一侧，在 Terminal-Bench 的 33 个 oracle 候选上（Table 9），所有 plain harness 与 Veritas 的 oracle TPR 都低于 0.5（Veritas 0.45；只有 Claude Code + ERH 达到 0.52），说明在这套候选上生成的 verifier 主要错在**拒绝正确解**，而不是接受错误解（no-op TNR：plain 0.64–0.94、Veritas 0.97、Claude+ERH 1.00）。换模型时（Table 5），Qwen3.7-Plus 与 Gemini 3.5 Flash 上 Veritas 在四个执行类基准全胜，GPT-5.6-sol 上厂商 harness 在 SWE/TB/TB-Sci 三项更好；GPT 的 τ² 没报，是因为 47 个 banking 任务一个 verifier 都没交付——那是"未测量"，不是"表现好"。
 
 - **认证流程本身给出了独立结果：官方 verifier 并不干净**（Table 8）。Agents' Last Exam 82 个可无头运行的任务里 27 个接受错误候选或拒绝正确候选；τ² 146 个里 57 个缺 full power（33 个拒绝 no-op 但至少接受一个 near-miss，24 个的 no-op 直接通过数据库比较）；DeepSWE 106 个里 36 个给"gold patch 减一个 hunk"满分；MCP-Atlas 的共享 judge 在相同输入上让 72 个任务改判、47 个拒绝正确的 paraphrase。这条结果独立于 Veritas 本身：它说明"用官方 verdict 当标签"之前，必须先问这个 verdict 在哪些候选上可信。
 
@@ -259,14 +259,14 @@ Table 9 用的 $\mathrm{TPR}$/$\mathrm{TNR}$ 是 Terminal-Bench 上 certified �
 
 ## 边界与局限
 
-**作者明确承认的**：算力有限——每个配置只跑一次（附录 C.3 给了部分重复），执行类基准只有 33–138 个任务；模型覆盖不均——只有 GLM-5.2 与七个 plain harness 全比，其他模型只与厂商自己的 harness 比；机制迁移验证有限——E/R/H 只加到另外两个 harness，消融只在六个基准中的四个上做；候选多为构造（reference、空 run、破坏输出），真实 agent 的尝试可能更难判；官方 verdict 当 ground truth，gate 与写候选的 agent 都可能漏掉官方 verifier 的缺陷，官方 verifier 太宽松时，一个更严格的正确 verifier 会被 κ\* 记成错；训练泄漏——harness 看不到 reference，但模型可能在训练中见过公开基准。
+**作者明确承认的**：算力有限——每个配置只跑一次（附录 C.3 给了部分重复），执行类基准只有 33–138 个任务；模型覆盖不均——只有 GLM-5.2 与七个 plain harness 全比，其他模型只与厂商自己的 harness 比；机制迁移验证有限——E/R/H 只加到另外两个 harness，消融只在六个基准中的四个上做；候选多为构造（reference、空 run、破坏输出），真实 agent 的尝试可能更难判；官方 verdict 当 ground truth，gate 与写候选的 agent 都可能漏掉官方 verifier 的缺陷，官方 verifier 太宽松时，一个更严格的正确 verifier 会被 $\kappa^{*}$ 记成错；训练泄漏——harness 看不到 reference，但模型可能在训练中见过公开基准。
 
 **读者应补问的**：
 
 - **τ² 与 SWE 的主结果不是 held-out**。§4.1 明说这两个基准用的是 §3.4 的 fit 与 validation 任务（机制就是在这些任务上设计的），test 任务留出但未报告；只有两个 terminal 基准是机制冻结后加入、从未用于调参的。Table 2 前两行应读作"设计集上的结果"，后两行才接近留出。
-- **单次运行与噪声同量级**。C.3 的两个重复都在 τ²、都是 Claude Code：plain 两次 κ\* 差 0.083、+ERH 差 0.040；把 0.027（SWE）这样的领先幅度当作稳健显著是不成立的，论文也没有给主表置信区间。
+- **单次运行与噪声同量级**。C.3 的两个重复都在 τ²、都是 Claude Code：plain 两次 $\kappa^{*}$ 差 0.083、+ERH 差 0.040；把 0.027（SWE）这样的领先幅度当作稳健显著是不成立的，论文也没有给主表置信区间。
 - **"更高 agreement 带来更好改进轮次"没有证据**。本文只验证了与官方标签更一致；拒绝正确解在真实 RSI 循环里的代价（浪费轮次、降低样本效率）作者自己列为主要 future work。
-- **pi 的 judged-subset 0.671 无法从表格复核**：论文只给了 pi 的数值，没给 Veritas 与其他 harness 的 judged-subset κ；Table 9 的 TPR/TNR 是另一个口径（按候选类型拆开，同样把缺失 verdict 计为错），不能替代。
+- **pi 的 judged-subset 0.671 无法从表格复核**：论文只给了 pi 的数值，没给 Veritas 与其他 harness 的 judged-subset $\kappa$；Table 9 的 TPR/TNR 是另一个口径（按候选类型拆开，同样把缺失 verdict 计为错），不能替代。
 
 ---
 

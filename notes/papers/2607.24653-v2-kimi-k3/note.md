@@ -38,7 +38,7 @@
 论文把架构设计统一叙述为「沿三个维度扩展信息流」，每一维都对应一个具体瓶颈：
 
 - **序列维度**：全注意力在 1M 上下文下 KV cache 与计算都不可承受；纯 KDA 效率高但只有固定大小的状态，缺少全注意力的选择性高容量交互（原文对混合设计的说法是 "retaining selective high-capacity attention"）。→ 3:1 混合。
-- **深度维度**：标准残差把所有历史压缩进一个状态 h_l，相当于「深度上的 RNN 瓶颈」，层数加到 93 后前层信息只能逐层衰减传递。→ 用注意力跨层取数（AttnRes）。
+- **深度维度**：标准残差把所有历史压缩进一个状态 $h_l$，相当于「深度上的 RNN 瓶颈」，层数加到 93 后前层信息只能逐层衰减传递。→ 用注意力跨层取数（AttnRes）。
 - **宽度维度**：常规 MoE 每个被选专家都要吃满 d 维表示，专家池一大，通信与权重流量随路由重数增长；而专家池不够大时专业化空间不足。→ LatentMoE 把路由专家放进窄潜空间，从而承受 896 专家 / 16 激活。
 
 LatentMoE 与极端稀疏放大了原设计的两个失效模式，论文用三个组件处理：①潜空间链式矩阵乘（W↓ → 专家 FFN → W↑）条件数差导致激活爆炸（→ W↑ 前加 RMSNorm、并把 SwiGLU 换成有界激活 SiTU-GLU）；②近千专家的负载均衡超出 sign-based 无辅助损失更新的适用区间、收敛慢易震荡（→ Quantile Balancing）。
@@ -62,7 +62,7 @@ LatentMoE 与极端稀疏放大了原设计的两个失效模式，论文用三�
 ### 直觉：三个方向各有一个「信息被挤扁」的地方
 
 - **序列**：全注意力让每个 token 与全部历史相连，代价是 KV cache 随长度线性涨；线性注意力把历史压进固定状态，便宜却没有「按内容挑着看」的能力。K3 的做法是让多数层用便宜的状态、少数层保留全注意力，并把位置信息交给状态本身的衰减。
-- **深度**：标准残差 h_l = h_{l−1} + f(h_{l−1}) 是一条单通道，第 1 层的信息要经过 92 次相加才能到第 93 层，中间任何一层都可能把它冲淡。AttnRes 让每层直接对所有前序层的输出做一次注意力，等于把「深度」也变成一条可寻址的序列。
+- **深度**：标准残差 $h_l=h_{l-1}+f(h_{l-1})$ 是一条单通道，第 1 层的信息要经过 92 次相加才能到第 93 层，中间任何一层都可能把它冲淡。AttnRes 让每层直接对所有前序层的输出做一次注意力，等于把「深度」也变成一条可寻址的序列。
 - **宽度**：MoE 的每个专家都是一块 d 维进、d 维出的 FFN，专家越多，路由通信与权重读取越重。把专家搬进 3584 维的潜空间后，同样的显存与带宽能放下更多专家，稀疏度才能到 56。
 
 ### 为什么这些改造能一起成立
@@ -81,7 +81,7 @@ LatentMoE 与极端稀疏放大了原设计的两个失效模式，论文用三�
 
 ### 一个走通的账：有界衰减为什么够用
 
-取 $g_{\min}=-5$：因为 Sigmoid 的值域是 (0,1)，每步 log-decay 落在 (−5,0)。一个 16-token 的 tile 累加 16 次，累计 log-decay 落在 (−80,0)；对应的倒数缩放因子小于 $e^{80}$，仍在 BF16 的动态范围以内。这就是「对角线 tile 可以走稠密矩阵乘」的全部算术依据——不是近似，而是把每一步的遗忘率钉在一个固定区间里。代价是单步遗忘率有严格下界 $\alpha_t>e^{-5}$，模型无法表达「一步几乎清空状态」；长期记忆端（α→1）不受限，论文没有量化这一取舍。
+取 $g_{\min}=-5$：因为 Sigmoid 的值域是 (0,1)，每步 log-decay 落在 (−5,0)。一个 16-token 的 tile 累加 16 次，累计 log-decay 落在 (−80,0)；对应的倒数缩放因子小于 $e^{80}$，仍在 BF16 的动态范围以内。这就是「对角线 tile 可以走稠密矩阵乘」的全部算术依据——不是近似，而是把每一步的遗忘率钉在一个固定区间里。代价是单步遗忘率有严格下界 $\alpha_t>e^{-5}$，模型无法表达「一步几乎清空状态」；长期记忆端（$\alpha$→1）不受限，论文没有量化这一取舍。
 
 ### 第二个走通的例子：前缀缓存怎么在一棵混合模型上复用
 
@@ -115,7 +115,7 @@ KDA 的状态是「每请求一份、大小固定」，MLA 的 KV 是「逐 toke
 | $g_t^h$ | 第 $h$ 头逐通道 log-decay | $\in(g_{\min},0)^{d_k}$ |
 | $g_{\min}$, $A^h$ | log-decay 下界 / 每头可学 log-scale | $-5$；$A^h$ 形状原文未给，按上下文为标量，初始 0 |
 | $z_t^h$ | 低秩投影得到的逐通道 decay logit | $\mathbb{R}^{d_k}$ |
-| $W_q^h,W_k^h,W_v^h,W_\beta^h,W_\alpha^\downarrow,W_\alpha^\uparrow,b_\alpha^h$ | Eq 2 的 q/k/v/β 投影、decay 低秩投影与偏置 | 形状原文未给；$z_t^h=W_\alpha^\uparrow W_\alpha^\downarrow x_t+b_\alpha^h$ |
+| $W_q^h,W_k^h,W_v^h,W_\beta^h,W_\alpha^\downarrow,W_\alpha^\uparrow,b_\alpha^h$ | Eq 2 的 q/k/v/$\beta$ 投影、decay 低秩投影与偏置 | 形状原文未给；$z_t^h=W_\alpha^\uparrow W_\alpha^\downarrow x_t+b_\alpha^h$ |
 | $C,\gamma^{i\to j}_{[t]},\Gamma^{1\to C}_{[t]},\Gamma^{i\to C}_{[t]}$ | 块长 / 块内累计衰减 / 从块首到位置 $r$ 的累计衰减按行堆叠 / 从位置 $i$ 到块末的累计衰减按行堆叠 | $C$ 未给数值；$\gamma^{i\to j}_{[t]}=\prod_{r=i}^{j}\alpha^{r}_{[t]}$；两个 $\Gamma$ 均为 $\mathbb{R}^{C\times d_k}$ |
 | $S_{[t]},Q_{[t]},K_{[t]},O_{[t]},A_{[t]}$ | 第 $t$ 块的进入状态 / 堆叠 query / 堆叠 key / 堆叠输出 / 块内因果打分矩阵 | $S_{[t]}\in\mathbb{R}^{d_k\times d_v}$；$Q_{[t]},K_{[t]}\in\mathbb{R}^{C\times d_k}$；$O_{[t]}\in\mathbb{R}^{C\times d_v}$；$A_{[t]}\in\mathbb{R}^{C\times C}$ |
 | $U_{[t]},W_{[t]},\tilde V_{[t]}$ | UT 变换输出 / 伪 value | $U_{[t]},\tilde V_{[t]}\in\mathbb{R}^{C\times d_v}$；$W_{[t]}\in\mathbb{R}^{C\times d_k}$；$\tilde V_{[t]}=U_{[t]}-W_{[t]}S_{[t]}$ |
@@ -220,7 +220,7 @@ g_t^{h}=g_{\min}\operatorname{Sigmoid}\!\left(e^{A^{h}}z_t^{h}\right)\in(g_{\min
 
 ### Attention Residuals：把注意力搬到深度方向（前作 [58]；原文 Eq 8–10，p6）
 
-**归属**：AttnRes 出自 Kimi Team 的前作 *Attention Residuals*（预印本，2026，原文引用 [58]），不是 K3 的贡献。原文 §2.2 把它接到 93 层主干上并给出完整定义；§5.4.2 的 Block AttnRes 也标 [58]，`N≈8` 的经验同样来自该前作。下面按原文 Eq 8–10 复述其形式。
+**归属**：AttnRes 出自 Kimi Team 的前作 *Attention Residuals*（预印本，2026，原文引用 [58]），不是 K3 的贡献。原文 §2.2 把它接到 93 层主干上并给出完整定义；§5.4.2 的 Block AttnRes 也标 [58]，$N\approx 8$ 的经验同样来自该前作。下面按原文 Eq 8–10 复述其形式。
 
 ```math
 k_i=v_i=\begin{cases}h_1, & i=0\\ f_i(h_i), & 1\le i\le l-1\end{cases},\qquad

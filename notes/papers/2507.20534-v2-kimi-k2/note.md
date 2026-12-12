@@ -239,7 +239,7 @@ S_{\max}=\max_h S_{\max}^{h},\qquad
 
 K2 是 1.04T 总参 / 32.6B 激活的 MoE Transformer，结构跟 DeepSeek-V3 类似：61 层，hidden 7,168，专家 hidden 2,048，MLA 注意力。原文 Table 2（p6）的逐项差异如下：
 
-| 项 | DeepSeek-V3 | Kimi K2 | Δ（原文） |
+| 项 | DeepSeek-V3 | Kimi K2 | $\Delta$（原文） |
 | --- | --- | --- | --- |
 | #Layers | 61 | 61 | = |
 | Total Parameters | 671B | 1.04T | ↑54% |
@@ -251,7 +251,7 @@ K2 是 1.04T 总参 / 32.6B 激活的 MoE Transformer，结构跟 DeepSeek-V3 �
 | Number of Dense Layers | 3 | 1 | ↓67% |
 | Expert Grouping | Yes | No | — |
 
-Δ 列按原文抄录；按表内数字复算是 1.04T/671B ≈ +55%、(37−32.6)/37 ≈ −12%，与原文的 +54%/−13% 差约 1 个百分点（原文的取整口径未说明）。专家数翻 1.5 倍、头数减半这两个改动的理由在 §2.3 有交代（稀疏度 scaling law、128k 下头数翻倍使推理 FLOPs +83%）；dense layer 3→1 与去掉 expert grouping 只出现在表里，正文没有解释。
+$\Delta$ 列按原文抄录；按表内数字复算是 1.04T/671B ≈ +55%、(37−32.6)/37 ≈ −12%，与原文的 +54%/−13% 差约 1 个百分点（原文的取整口径未说明）。专家数翻 1.5 倍、头数减半这两个改动的理由在 §2.3 有交代（稀疏度 scaling law、128k 下头数翻倍使推理 FLOPs +83%）；dense layer 3→1 与去掉 expert grouping 只出现在表里，正文没有解释。
 
 **「8 out of 384」与「稀疏度 48」都只算路由专家；把共享专家并进去会得到 384/9 ≈ 42.7，那不是论文的口径。**
 

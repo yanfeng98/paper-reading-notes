@@ -60,3 +60,13 @@
 - `check_render.mjs`：math=6/6、mermaid=1/1、toc=12、tables=7、renderError 空。
 - 站点构建：40 篇文档（34 papers、5 blog、1 summaries）；39 条 README 笔记行。
 - README 合并处理：00095 行指向合并笔记，00045 行是“已并入”的普通链接；因 `build.py` 禁止两条 README 行指向同一 note 路径，00045 被计入 pending，属预期，不是未读。
+
+## 公式渲染修复（2026-12-11）
+
+> 2026-12-11 维护性改动，不改变笔记的任何事实性内容。
+
+站点用 MathJax 渲染 `$…$` 与 ```math 围栏，但行内代码（反引号）不会进入 MathJax。此前部分笔记把数学记号写成行内代码、或用了站点构建缺扩展的 TeX 命令，网页上会显示成等宽代码或红字。本轮统一改为行内公式；伪代码行引用、API/配置名、路径与命令仍保留行内代码。
+
+- `q`、`π_θold`、`{o_1, …, o_G}`、`A_i`、`ε=10` 改为行内公式。
+
+**验证**：改动后用站点自己的 `site/vendor/mathjax/tex-svg.js` 对全仓库 48 篇（7,429 条 display/行内公式）逐条排版，0 失败、0 红字；受影响页面跑 `check_render.mjs`，`mathErrors=0`、公式计数与 `data-expected-*` 一致。

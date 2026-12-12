@@ -14,6 +14,9 @@
  * 默认：_site、docs/rsi-methods/index.html、docs/rsi-methods.pdf。
  * 脚本会强制浅色 + print media、等待 window.__renderDone、检查渲染错误/计数/
  * 打印溢出，失败时不写出 PDF。CI 不运行本脚本；PDF 由本地生成并提交。
+ *
+ * 公式错误与 check_render.mjs 同一判据：`mjx-container[data-mjx-error]` 加上
+ * MathJax 的红字错误（未定义命令只排红字、不写 data-mjx-error），同一节点计一次。
  */
 
 import { createServer } from 'node:http';
@@ -195,7 +198,12 @@ try {
         .filter((node) => !node.closest('.source-card')).length -
         content.querySelectorAll('.math-display mjx-container').length,
       mathInlineExpected: expectedInlineMath,
-      mathErrors: content.querySelectorAll('mjx-container[data-mjx-error]').length,
+      // 与 check_render.mjs 一致：MathJax 的「Undefined control sequence」只排红字、
+      // 不写 data-mjx-error，两类都算错（同一节点只计一次）。
+      mathErrors: Array.from(content.querySelectorAll('mjx-container'))
+        .filter((node) => !node.closest('.source-card') && (
+          node.hasAttribute('data-mjx-error') || node.innerHTML.indexOf('fill="red"') >= 0
+        )).length,
       mathTooTall,
       leftoverMath: content.querySelectorAll('pre > code.language-math').length,
       mermaid: content.querySelectorAll('.mermaid svg').length,
